@@ -1,0 +1,116 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { UsersService } from './users.service.js';
+import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
+import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Public } from '../auth/decorators/public.decorator.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+
+@ApiTags('Users')
+@Controller('users')
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Public()
+  @Get('health')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Health check for users module' })
+  usersHealth(): { status: string } {
+    return { status: 'users module healthy' };
+  }
+
+  @Public()
+  @Post('check-username')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Check if username is available' })
+  @ApiResponse({ status: 200, schema: { properties: { available: { type: 'boolean' } } } })
+  async checkUsername(@Body() dto: CheckUsernameDto) {
+    return this.usersService.checkUsername(dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('profile/:username')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get user profile by username (privacy-aware, authentication required)' })
+  @ApiResponse({ status: 200, description: 'Profile shaped by privacy settings' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  @ApiResponse({ status: 404, description: 'Profile not found' })
+  async getProfileByUsername(@CurrentUser() user: any, @Param('username') username: string) {
+    return this.usersService.getProfileByUsername(user.sub, username);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user profile' })
+  @ApiResponse({ status: 200, description: 'User profile with private fields' })
+  async getMyProfile(@CurrentUser() user: any) {
+    return this.usersService.getProfile(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/privacy')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user privacy settings' })
+  @ApiResponse({ status: 200, description: 'Privacy settings' })
+  @ApiResponse({ status: 404, description: 'Profile not found' })
+  async getPrivacySettings(@CurrentUser() user: any) {
+    return this.usersService.getPrivacySettings(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me/privacy')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update current user privacy settings' })
+  @ApiResponse({ status: 200, description: 'Updated privacy settings' })
+  @ApiResponse({ status: 404, description: 'Profile not found' })
+  async updatePrivacySettings(@CurrentUser() user: any, @Body() dto: UpdatePrivacySettingsDto) {
+    return this.usersService.updatePrivacySettings(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/complete-onboarding')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Complete onboarding (finalize interests and privacy preferences)' })
+  @ApiResponse({ status: 200, description: 'Onboarding completed' })
+  @ApiResponse({ status: 404, description: 'Profile not found' })
+  async completeOnboarding(@CurrentUser() user: any, @Body() dto: CompleteOnboardingDto) {
+    return this.usersService.completeOnboarding(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('profile')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create user profile (onboarding)' })
+  @ApiResponse({ status: 201, description: 'Profile created' })
+  @ApiResponse({ status: 409, description: 'Profile exists or username taken' })
+  async createProfile(@CurrentUser() user: any, @Body() dto: CreateProfileDto) {
+    return this.usersService.createProfile(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update user profile' })
+  @ApiResponse({ status: 200, description: 'Profile updated' })
+  @ApiResponse({ status: 404, description: 'Profile not found' })
+  @ApiResponse({ status: 409, description: 'Username taken' })
+  async updateProfile(@CurrentUser() user: any, @Body() dto: UpdateProfileDto) {
+    return this.usersService.updateProfile(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete account (soft delete)' })
+  @ApiResponse({ status: 200, description: 'Account marked for deletion' })
+  async deleteAccount(@CurrentUser() user: any) {
+    return this.usersService.deleteAccount(user.sub);
+  }
+}

@@ -1,0 +1,22 @@
+import { Module } from '@nestjs/common';
+import { ConfigModuleWrapper } from './common/config/config.module.js';
+import { ThrottlerConfigModule } from './common/throttler/throttler-config.module.js';
+import { PrismaService } from './common/prisma/prisma.service.js';
+import { AppController } from './app.controller.js';
+import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
+import { UsersModule } from './users/users.module.js';
+import { MediaModule } from './media/media.module.js';
+
+@Module({
+  imports: [
+    ConfigModuleWrapper,
+    ThrottlerConfigModule,
+    AuthModule,
+    UsersModule,
+    MediaModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService, PrismaService],
+})
+export class AppModule {}

@@ -1,0 +1,85 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+*.apk
+*.aab
+*.aar
+ios/
+android/app/build/
+android/gradlew
+android/gradlew.bat
+android/local.properties
+
+# Environment files (every .env variant; only the template is committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.p8
+*.mobileprovision
+*service-account*.json
+credentials*.json
+google-services.json
+
+# Expo
+.expo/
+*.expo-entry
+
+# Dart/Flutter (if added later)
+.dart_tool/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python
+__pycache__/
+*.pyc
+.python-version
+.venv/
+venv/
+
+# Prisma (migrations ARE versioned and committed)
+
+# Terraform
+*.tfstate
+*.tfstate.backup
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Turbo
+.turbo/
+
+# Misc
+*.zip
+*.tar.gz
+tmp/
+
+# Local database backups (contain real user data — never commit)
+backups/

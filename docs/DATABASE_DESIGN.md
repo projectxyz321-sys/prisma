@@ -1,0 +1,624 @@
+# Database Design
+
+## Design Principles
+
+- **PostgreSQL** with **Prisma ORM** for type-safe database access
+- **No media stored in database** - images, videos, files go to Cloudflare R2
+- **Media metadata stored in PostgreSQL** - URLs, dimensions, mime types, upload info
+- **Relational** for social graph (users, follows, communities, posts, comments)
+- **Audit logging** for all moderation and admin actions
+
+## Core Schema (Prisma)
+
+```prisma
+// Users and Authentication
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String?
+  googleId      String?   @unique
+  isEmailVerified Boolean  @default(false)
+  is18Plus      Boolean   @default(false)
+  birthYear     Int?
+  role          UserRole  @default(USER)
+  isActive      Boolean   @default(true)
+  isBanned      Boolean   @default(false)
+  tokenVersion  Int       @default(0)   // bumped on logout-all to revoke access tokens
+  lastSeenAt    DateTime?               // presence, touched by auth guard (throttled)
+  bannedReason  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  profile       Profile?
+  sessions      Session[]
+  reports       Report[]
+  posts         Post[]
+  comments      Comment[]
+  chats         ChatParticipant[]
+  connections   Connection[]
+}
+
+enum UserRole {
+  USER
+  ELITE
+  ELITE_PRO
+  GUARDIAN
+  ADMIN
+  ARCHITECT
+}
+
+model Session {
+  id          String   @id @default(uuid())
+  userId      String
+  refreshToken String  @unique
+  deviceId    String?
+  deviceInfo  String?
+  ipAddress   String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Profile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  username    String   @unique
+  displayName String?
+  bio         String?
+  avatarUrl   String?
+  gender      String?      // Optional
+  location    String?      // Optional, city-level only
+  isLocationPublic Boolean @default(false)
+  isGenderPublic   Boolean @default(false)
+  isEmailPublic    Boolean @default(false)
+  // Phase 2: privacy settings live directly on Profile (1:1 with User);
+  // there is intentionally no separate privacy table.
+  interests        String[] @default([])   // max 20, enforced in service/DTO
+  profileVisibility       ProfileVisibility @default(PUBLIC)
+  friendRequestPermission VisibilityScope   @default(EVERYONE)
+  onlineStatusVisibility  VisibilityScope   @default(EVERYONE)
+  lastSeenVisibility      VisibilityScope   @default(EVERYONE)
+  onboardingCompletedAt   DateTime?         // set once by complete-onboarding
+  avatarMediaId           String? @unique   // Phase 3: confirmed avatar Media (SetNull on delete)
+  membership    Membership @default(FREE)
+  membershipExpiresAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum Membership {
+  FREE
+  ELITE
+  ELITE_PRO
+}
+
+// Phase 2 privacy enums (stored on Profile)
+enum ProfileVisibility {
+  PUBLIC
+  FRIENDS
+  PRIVATE
+}
+
+enum VisibilityScope {
+  EVERYONE
+  FRIENDS
+  NOBODY
+}
+
+// Phase 3: Media (objects in private R2; DB tracks metadata + upload state)
+model Media {
+  id               String          @id @default(uuid())
+  ownerId          String
+  key              String          @unique
+  category         MediaCategory
+  visibility       MediaVisibility @default(PRIVATE)
+  mimeType         String
+  sizeBytes        Int
+  originalFileName String?
+  setAsAvatar      Boolean         @default(false)
+  status           MediaStatus     @default(PENDING_UPLOAD)
+  confirmedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  owner            User            @relation("UserMedia", fields: [ownerId], references: [id], onDelete: Cascade)
+  profileAvatar    Profile?        @relation("ProfileAvatarMedia")
+
+  @@index([ownerId, status, createdAt])
+}
+
+enum MediaCategory {
+  PROFILE_PICTURE
+  IMAGE
+  VIDEO
+}
+
+enum MediaStatus {
+  PENDING_UPLOAD
+  READY
+  FAILED
+  DELETED
+}
+
+enum MediaVisibility {
+  PUBLIC
+  FRIENDS
+  PRIVATE
+}
+
+// Posts and Feed
+model Post {
+  id          String   @id @default(uuid())
+  authorId    String
+  communityId String?
+  content     String?
+  mediaUrl    String?
+  mediaType   String?    // image, video
+  mediaMetadata Json?
+  likeCount   Int      @default(0)
+  commentCount Int     @default(0)
+  isTrending  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  author      User     @relation(fields: [authorId], references: [id])
+  community   Community? @relation(fields: [communityId], references: [id])
+  likes       Like[]
+  comments    Comment[]
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+  
+  user  User @relation(fields: [userId], references: [id])
+  post  Post @relation(fields: [postId], references: [id])
+  
+  @@unique([userId, postId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  content   String
+  likeCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  post   Post    @relation(fields: [postId], references: [id])
+  author User    @relation(fields: [authorId], references: [id])
+  likes  Like[]
+}
+
+// Chats
+model Chat {
+  id          String   @id @default(uuid())
+  type        ChatType @default(SOCIAL)
+  name        String?      // For group chats
+  isAnonymous Boolean   @default(false)
+  expiresAt   DateTime?    // For anonymous/session chats
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  participants ChatParticipant[]
+  messages    Message[]
+}
+
+enum ChatType {
+  SOCIAL
+  ANONYMOUS
+  COMMUNITY
+}
+
+model ChatParticipant {
+  id        String   @id @default(uuid())
+  chatId    String
+  userId    String
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+  isMuted   Boolean  @default(false)
+  isBlocked Boolean  @default(false)
+  
+  chat  Chat @relation(fields: [chatId], references: [id])
+  user  User @relation(fields: [userId], references: [id])
+  
+  @@unique([chatId, userId])
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  chatId      String
+  senderId    String
+  content     String
+  mediaUrl    String?
+  mediaType   String?
+  status      MessageStatus @default(SENT)
+  replyToId   String?
+  createdAt   DateTime @default(now())
+  
+  chat      Chat     @relation(fields: [chatId], references: [id])
+  sender    User     @relation(fields: [senderId], references: [id])
+  replyTo   Message? @relation(fields: [replyToId], references: [id])
+  statuses    MessageStatusLog[]
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model MessageStatusLog {
+  id        String   @id @default(uuid())
+  messageId String
+  userId    String
+  status    MessageStatus
+  createdAt DateTime @default(now())
+  
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+}
+
+// Connections (Friend requests)
+model Connection {
+  id        String   @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status    ConnectionStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  requester User @relation(fields: [requesterId], references: [id])
+  addressee User @relation(fields: [addresseeId], references: [id])
+  
+  @@unique([requesterId, addresseeId])
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  BLOCKED
+}
+
+// Communities
+model Community {
+  id          String   @id @default(uuid())
+  name        String
+  handle      String   @unique
+  description String?
+  iconUrl     String?
+  bannerUrl   String?
+  ownerId     String
+  isPrivate   Boolean  @default(false)
+  rules       String?
+  category    String?
+  memberCount Int      @default(0)
+  postCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  owner    User            @relation(fields: [ownerId], references: [id])
+  members  CommunityMember[]
+  posts    Post[]
+  chat     CommunityChat?
+  guardians CommunityGuardian[]
+}
+
+model CommunityMember {
+  id        String   @id @default(uuid())
+  communityId String
+  userId    String
+  role      MemberRole @default(MEMBER)
+  joinedAt  DateTime @default(now())
+  
+  community Community @relation(fields: [communityId], references: [id])
+  user      User    @relation(fields: [userId], references: [id])
+  
+  @@unique([communityId, userId])
+}
+
+enum MemberRole {
+  MEMBER
+  GUARDIAN
+  OWNER
+}
+
+model CommunityGuardian {
+  id        String   @id @default(uuid())
+  communityId String
+  userId    String
+  assignedBy String   // Admin or Architect who assigned
+  assignedAt DateTime @default(now())
+  
+  community Community @relation(fields: [communityId], references: [id])
+  user      User    @relation(fields: [userId], references: [id])
+  
+  @@unique([communityId, userId])
+}
+
+model CommunityChat {
+  id        String   @id @default(uuid())
+  communityId String @unique
+  chatId    String   @unique
+  
+  community Community @relation(fields: [communityId], references: [id])
+  chat      Chat     @relation(fields: [chatId], references: [id])
+}
+
+// Moderation
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  targetType  ReportTargetType
+  targetId    String
+  reason      String
+  description String?
+  status      ReportStatus @default(OPEN)
+  severity    ModerationSeverity @default(MEDIUM)
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime @default(now())
+  
+  reporter User @relation(fields: [reporterId], references: [id])
+}
+
+enum ReportTargetType {
+  USER
+  POST
+  COMMENT
+  MESSAGE
+  COMMUNITY
+  LISTING
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model ModerationAction {
+  id          String   @id @default(uuid())
+  reportId    String?
+  moderatorId String
+  actionType  ActionType
+  targetId    String
+  targetType  ReportTargetType
+  reason      String
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  
+  report     Report? @relation(fields: [reportId], references: [id])
+  moderator  User   @relation(fields: [moderatorId], references: [id])
+}
+
+enum ActionType {
+  WARN
+  MUTE
+  SUSPEND
+  BAN
+  REMOVE_CONTENT
+  ESCALATE
+}
+
+// FaceOff
+model FaceOffCompetition {
+  id          String   @id @default(uuid())
+  category    String
+  weekStart   DateTime
+  weekEnd     DateTime
+  status      CompetitionStatus @default(ACTIVE)
+  createdAt   DateTime @default(now())
+  
+  submissions FaceOffSubmission[]
+  votes       FaceOffVote[]
+  winners     FaceOffWinner[]
+}
+
+enum CompetitionStatus {
+  ACTIVE
+  VOTING
+  COMPLETED
+}
+
+model FaceOffSubmission {
+  id          String   @id @default(uuid())
+  competitionId String
+  userId      String
+  photoUrl    String
+  perceptualHash String?  // For duplicate detection
+  voteCount   Int      @default(0)
+  isReported  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  competition FaceOffCompetition @relation(fields: [competitionId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+  votes       FaceOffVote[]
+}
+
+model FaceOffVote {
+  id        String   @id @default(uuid())
+  submissionId String
+  userId    String
+  createdAt DateTime @default(now())
+  
+  submission FaceOffSubmission @relation(fields: [submissionId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+  
+  @@unique([submissionId, userId])
+}
+
+model FaceOffWinner {
+  id          String   @id @default(uuid())
+  competitionId String
+  userId      String
+  rank        Int
+  title       String?   // King, Queen, etc.
+  createdAt   DateTime @default(now())
+}
+
+// Marketplace
+model MarketplaceListing {
+  id          String   @id @default(uuid())
+  sellerId    String
+  title       String
+  description String
+  category    String
+  price       Decimal  @db.Decimal(10, 2)
+  condition   String
+  city        String   // City-level only
+  photos      String[] // Array of R2 URLs
+  status      ListingStatus @default(PENDING_REVIEW)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  seller  User       @relation(fields: [sellerId], references: [id])
+}
+
+enum ListingStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  REMOVED
+}
+
+// Subscriptions
+model Subscription {
+  id          String   @id @default(uuid())
+  userId      String
+  type        SubscriptionType
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean  @default(true)
+  googlePlayToken String?  // Purchase token for verification
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id])
+}
+
+enum SubscriptionType {
+  ELITE
+  ELITE_PRO
+}
+
+// Events
+model Event {
+  id          String   @id @default(uuid())
+  organizerId String
+  title       String
+  description String
+  startDate   DateTime
+  endDate     DateTime
+  location    String?
+  status      EventStatus @default(PENDING_REVIEW)
+  quotation   Decimal? @db.Decimal(10, 2)
+  paymentStatus PaymentStatus @default(PENDING)
+  isSponsored Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  organizer User @relation(fields: [organizerId], references: [id])
+}
+
+enum EventStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+// Security & Vault
+model SecurityEvent {
+  id          String   @id @default(uuid())
+  eventType   String
+  actorId     String?
+  targetId    String?
+  ipAddress   String?
+  deviceId    String?
+  details     Json?
+  createdAt   DateTime @default(now())
+}
+
+model IPDeviceRestriction {
+  id          String   @id @default(uuid())
+  ipAddress   String?
+  deviceId    String?
+  userId      String?
+  reason      String
+  isActive    Boolean  @default(true)
+  createdBy   String   // Architect who created
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime?
+  revokedBy   String?
+  revokedAt   DateTime?
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String
+  action      String
+  targetType  String
+  targetId    String
+  details     Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+}
+
+// Nearby Bluetooth (temporary, no server history)
+model NearbyReport {
+  id          String   @id @default(uuid())
+  reporterId  String   // Temporary identifier
+  deviceId    String   // Temporary device identifier
+  description String
+  encryptedEvidence String?  // Encrypted locally
+  status      ReportStatus @default(PENDING_UPLOAD)
+  createdAt   DateTime @default(now())
+  uploadedAt  DateTime?
+}
+```
+
+## Indexing Strategy
+
+- `User.email` - unique, lookup by email
+- `User.googleId` - unique, Google Sign-in lookup
+- `Profile.username` - unique, public profile lookup
+- `Post.authorId` - feed queries
+- `Post.communityId` - community posts
+- `Like.postId` - like counts
+- `Comment.postId` - comment threads
+- `ChatParticipant.userId` - user's chats
+- `Message.chatId` - chat history
+- `Connection.requesterId` / `Connection.addresseeId` - connection lookups
+- `Report.status` - moderation queue
+- `MarketplaceListing.status` - approved listings
+- `Subscription.userId` - active subscriptions
+
+## Retention Policies
+
+- **Anonymous chat messages:** Deleted after 30-minute session expiry
+- **Report evidence:** Retained while report is open, deleted after resolution per policy
+- **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days
+- **Security events:** Retained for 2 years (Architect Vault)
+- **Media:** Deleted when associated content is deleted

@@ -1,0 +1,248 @@
+# API Documentation
+
+## Base URL
+
+Development: `http://localhost:3000`
+Production: `https://api.chattingapp.example.com`
+
+## Authentication
+
+All authenticated endpoints require a Bearer JWT access token in the `Authorization` header.
+
+```
+Authorization: Bearer <access_token>
+```
+
+## Endpoints
+
+### Authentication
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/auth/send-otp` | Send 6-digit OTP to email | No |
+| POST | `/auth/verify-otp` | Verify OTP and create/login user | No |
+| POST | `/auth/google` | Google Sign-in (placeholder, not yet implemented) | No |
+| POST | `/auth/refresh` | Refresh access token (rotates session) | No |
+| POST | `/auth/logout` | Logout from device | Yes |
+| POST | `/auth/logout-all` | Logout from all devices | Yes |
+| GET | `/auth/me` | Get current authenticated user | Yes |
+
+### Users / Profiles (Phase 2)
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/users/check-username` | Check username availability (`{ username }` → `{ available }`) | No |
+| GET | `/users/me` | Get current user including their profile | Yes |
+| POST | `/users/profile` | Create profile (onboarding step 1), 201 | Yes |
+| PATCH | `/users/profile` | Update own profile | Yes |
+| GET | `/users/profile/:username` | Get a profile by username, privacy-shaped for the caller | Yes |
+| GET | `/users/me/privacy` | Get own privacy settings (404 if no profile yet) | Yes |
+| PATCH | `/users/me/privacy` | Update own privacy settings | Yes |
+| POST | `/users/me/complete-onboarding` | Finalize interests + privacy, set `onboardingCompletedAt` | Yes |
+| DELETE | `/users/me` | Delete account (soft delete) | Yes |
+
+#### Username rules
+
+- 3-30 characters, letters/numbers/underscores only; stored normalized to
+  lowercase, so availability and uniqueness are case-insensitive.
+- Reserved names (e.g. `admin`, `support`, `login`) are never available.
+
+#### Privacy enforcement (`GET /users/profile/:username`)
+
+Authentication is required; the response is shaped for the specific viewer
+on the backend (never rely on the client to hide fields):
+
+- **Owner** always receives the full profile, including presence.
+- **`PUBLIC`** profiles are fully visible to any authenticated viewer.
+- **`FRIENDS`** profiles are fully visible only to users with an `ACCEPTED`
+  connection; everyone else receives a limited card (username, displayName,
+  avatar, timestamps only).
+- **`PRIVATE`** profiles are fully visible only to the owner; everyone else
+  receives the limited card.
+- Even on a full view, `location`, `gender`, and `email` are included only
+  when the owner enabled `isLocationPublic` / `isGenderPublic` /
+  `isEmailPublic`.
+- Presence (`isOnline`, `lastSeenAt`) is included only on a full view and
+  only when `onlineStatusVisibility` / `lastSeenVisibility`
+  (`EVERYONE` | `FRIENDS` | `NOBODY`) allows that viewer. `isOnline` means
+  `lastSeenAt` is within the last 5 minutes; authenticated requests refresh
+  `lastSeenAt` at most once per minute.
+
+#### Onboarding completion
+
+`POST /users/me/complete-onboarding` accepts optional `interests` (max 20,
+trimmed, de-duplicated case-insensitively, max 30 chars each) and the four
+privacy fields (`profileVisibility`: `PUBLIC` | `FRIENDS` | `PRIVATE`;
+the rest: `EVERYONE` | `FRIENDS` | `NOBODY`). It sets
+`onboardingCompletedAt` once (repeat calls keep the original timestamp) and
+returns `{ onboardingCompleted, completedAt, profile, privacy }`. It
+requires an existing profile (404 otherwise).
+
+#### Token revocation model
+
+- Access tokens expire after 15 minutes; refresh tokens after 7 days and
+  are rotated on every `POST /auth/refresh` (session-backed).
+- `POST /auth/logout` deletes only the current session, so the refresh
+  token dies immediately, but the stateless access token remains valid
+  until it expires (max 15 minutes).
+- `POST /auth/logout-all` deletes all sessions **and** bumps the user's
+  `tokenVersion`, so every outstanding access token is rejected
+  immediately by the auth guard.
+
+### Media (Phase 3)
+
+Media objects live in a **private** Cloudflare R2 bucket and are only ever
+reached through short-lived presigned URLs minted by the backend after an
+authorization check. The mobile app never sees R2 credentials.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/media/initiate` | Authorize an upload; returns presigned PUT URL (15 min) | Yes |
+| POST | `/media/:id/confirm` | Verify the stored object server-side and mark READY | Yes |
+| GET | `/media` | List own media (latest first, max 50) | Yes |
+| GET | `/media/:id` | Own media metadata | Yes (owner) |
+| GET | `/media/:id/access-url` | Authorization-aware presigned GET URL (15 min) | Yes |
+| DELETE | `/media/:id` | Delete own media (object removed, avatar refs cleared) | Yes (owner) |
+
+#### Categories, limits and validation
+
+| Category | Allowed MIME types | Default max size |
+|----------|--------------------|------------------|
+| `PROFILE_PICTURE` | `image/jpeg`, `image/png`, `image/webp` | 5 MB |
+| `IMAGE` | `image/jpeg`, `image/png`, `image/webp`, `image/gif` | 10 MB |
+| `VIDEO` | `video/mp4`, `video/quicktime`, `video/webm` | 100 MB |
+
+Limits are env-configurable (`MEDIA_MAX_PROFILE_PICTURE_MB`,
+`MEDIA_MAX_IMAGE_MB`, `MEDIA_MAX_VIDEO_MB`). Object keys are generated
+server-side (`users/{ownerId}/{category}/{uuid}.{ext}`, extension derived
+from the validated MIME type); client file names are never used as keys.
+
+Upload flow:
+
+1. `POST /media/initiate` with `{ category, mimeType, sizeBytes, fileName?, visibility?, setAsAvatar? }`
+   returns `{ mediaId, key, uploadUrl, expiresInSeconds, requiredHeaders }`.
+   `setAsAvatar` is only valid for `PROFILE_PICTURE`.
+2. The client `PUT`s the file directly to R2 at `uploadUrl`, sending the
+   exact signed `Content-Type` header from `requiredHeaders`, within
+   15 minutes. The backend never proxies file bytes.
+3. `POST /media/:id/confirm` — the backend verifies the actual object in
+   storage: existence, exact size match, stored content type match, and
+   magic-byte sniffing of the first bytes against the declared type
+   (client MIME/extension are never trusted alone). Any mismatch deletes
+   the object and marks the media `FAILED` (400). On success the media is
+   `READY`; a confirmed profile picture with `setAsAvatar` also sets
+   `Profile.avatarUrl` to the object key and `Profile.avatarMediaId`.
+
+If R2 env vars are placeholders/missing, initiate/confirm/access return
+`503` ("Media storage is not configured") and nothing is uploaded.
+
+#### Access rules (`GET /media/:id/access-url`)
+
+- **Owner:** always (for `READY` media).
+- **Current profile picture:** follows the owner's profile visibility —
+  `PUBLIC` profile: any authenticated user; `FRIENDS` profile: accepted
+  friends only; `PRIVATE` profile: owner only. Superseded (non-current)
+  profile pictures fall back to their own stored visibility.
+- **General `IMAGE`/`VIDEO`:** their own stored `visibility`
+  (`PUBLIC`/`FRIENDS`/`PRIVATE`, default `PRIVATE`) with the same
+  semantics. When posts/chats (Phases 4/5) attach media to a feature,
+  that feature's privacy rules will govern access instead.
+- Non-`READY` media is never signed for non-owners. Other users' metadata
+  is not exposed by `GET /media/:id` (owner-only).
+
+#### Deletion and orphan handling
+
+`DELETE /media/:id` (owner) deletes the R2 object, clears profile avatar
+references if this media was the avatar, and soft-deletes the row
+(`status=DELETED`). Objects rejected at confirm are deleted immediately.
+Abandoned `PENDING_UPLOAD` rows older than 24h (and their objects) are
+cleaned up lazily on that user's next initiate. There is no background
+janitor, malware scanning, or content moderation in Phase 3.
+
+Rate limits (per IP, stricter than the global default): initiate
+20/min, confirm 60/min, delete 30/min.
+
+`Profile.avatarUrl` compatibility: for Phase 3 uploads `avatarUrl` stores
+the private object **key**, not a URL — resolve it via
+`Profile.avatarMediaId` + `GET /media/:id/access-url`. Legacy absolute
+`http(s)` avatar URLs from before Phase 3 are returned unchanged and can
+be displayed directly.
+
+### Posts
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/posts` | Get feed posts | No |
+| POST | `/posts` | Create post | Yes |
+| GET | `/posts/:id` | Get post details | No |
+| POST | `/posts/:id/like` | Like/unlike post | Yes |
+| POST | `/posts/:id/comments` | Comment on post | Yes |
+| GET | `/posts/:id/comments` | Get comments | No |
+
+### Chats
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/chats` | Get user's chats | Yes |
+| POST | `/chats` | Create chat | Yes |
+| GET | `/chats/:id/messages` | Get chat messages | Yes |
+| POST | `/chats/:id/messages` | Send message | Yes |
+
+Socket.IO namespace: `/chat`
+Events: `send_message`, `receive_message`, `typing`, `delivery_receipt`, `read_receipt`
+
+### Communities
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/communities` | List communities | No |
+| POST | `/communities` | Create community | Yes |
+| GET | `/communities/:id` | Get community details | No |
+| POST | `/communities/:id/join` | Join community | Yes |
+| POST | `/communities/:id/leave` | Leave community | Yes |
+
+### Moderation
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/reports` | Submit report | Yes |
+| GET | `/reports` | List reports (Admin/Guardian) | Yes |
+| PATCH | `/reports/:id` | Resolve report | Yes (Admin/Guardian) |
+
+### Matching
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/matching/recommendations` | Get AI matching recommendations | Yes |
+| GET | `/matching/explain/:userId` | Get explanation for recommendation | Yes |
+
+### Subscriptions
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/subscriptions/me` | Get current subscription | Yes |
+| POST | `/subscriptions/verify-purchase` | Verify Google Play purchase | Yes |
+
+## Error Responses
+
+```json
+{
+  "statusCode": 400,
+  "message": "Validation failed",
+  "error": "Bad Request"
+}
+```
+
+## Rate Limits
+
+- Auth endpoints: 5 requests per minute per IP
+- General API: 100 requests per 15 minutes per IP
+- File uploads: 10 per minute per user
+
+## Media Upload Flow
+
+See **Media (Phase 3)** above. In short: backend-authorize (`POST /media/initiate`,
+presigned PUT, 15 min) → client uploads bytes directly to the private R2
+bucket → backend verifies the stored object (`POST /media/:id/confirm`:
+existence, size, content type, magic bytes) → access only via
+authorization-checked presigned GET URLs (`GET /media/:id/access-url`, 15 min).

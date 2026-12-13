@@ -1,0 +1,30 @@
+{
+  "name": "chatting-application",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android-first social networking platform",
+  "workspaces": [
+    "apps/mobile",
+    "apps/backend",
+    "services/guardian-ai"
+  ],
+  "scripts": {
+    "dev:backend": "npm run start:dev --workspace=apps/backend",
+    "dev:mobile": "npx expo start --workspace=apps/mobile",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:prisma:generate": "npm run prisma:generate --workspace=apps/backend",
+    "db:prisma:migrate": "npm run prisma:migrate --workspace=apps/backend",
+    "db:prisma:studio": "npm run prisma:studio --workspace=apps/backend",
+    "test:backend": "npm test --workspace=apps/backend",
+    "test:mobile": "npm test --workspace=apps/mobile",
+    "lint:all": "npm run lint --workspace=apps/backend && npm run lint --workspace=apps/mobile"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "prettier": "^3.2.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
