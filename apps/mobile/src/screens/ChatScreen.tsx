@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -19,9 +20,12 @@ import {
   ApiError,
   type ChatMessageRecord,
   type ChatOtherUser,
+  type ReportTargetType,
 } from '../services/api';
 import { useAuth } from '../store/AuthContext';
 import Avatar from '../components/Avatar';
+import ReportModal from '../components/ReportModal';
+import { confirmBlockUser, confirmUnblockUser } from '../utils/blocking';
 import { formatClockTime, formatRelativeTime } from '../utils/time';
 import {
   emitMarkDelivered,
@@ -99,6 +103,13 @@ export default function ChatScreen({ route, navigation }: any) {
   const [attachBusy, setAttachBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  // Phase 6: report target + whether the other participant is blocked by me.
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ReportTargetType;
+    targetId: string;
+    label?: string;
+  } | null>(null);
+  const [blockedOther, setBlockedOther] = useState(false);
 
   const messagesRef = useRef<UiMessage[]>(messages);
   messagesRef.current = messages;
@@ -113,6 +124,62 @@ export default function ChatScreen({ route, navigation }: any) {
     setActivePushChatId(chatId);
     return () => setActivePushChatId(null);
   }, [chatId]);
+
+  // Phase 6: reflect whether I have blocked the other participant so the
+  // header/menu can offer Unblock instead of Block.
+  const otherUserId = otherUser?.id;
+  useEffect(() => {
+    if (!otherUserId) {
+      setBlockedOther(false);
+      return;
+    }
+    let cancelled = false;
+    api
+      .listBlockedUsers()
+      .then((result) => {
+        if (!cancelled) {
+          setBlockedOther(result.blocked.some((entry) => entry.userId === otherUserId));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBlockedOther(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [otherUserId]);
+
+  const otherLabel =
+    otherUser?.displayName ||
+    (otherUser?.username ? `@${otherUser.username}` : 'this user');
+
+  const openMessageMenu = (item: UiMessage) => {
+    if (item.senderId === myId) return;
+    const buttons: { text: string; style?: 'cancel' | 'destructive' | 'default'; onPress?: () => void }[] = [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report message',
+        onPress: () =>
+          setReportTarget({ targetType: 'MESSAGE', targetId: item.id, label: 'this message' }),
+      },
+    ];
+    if (otherUser) {
+      buttons.push(
+        blockedOther
+          ? {
+              text: 'Unblock user',
+              onPress: () =>
+                confirmUnblockUser(otherUser.id, otherLabel, () => setBlockedOther(false)),
+            }
+          : {
+              text: 'Block user',
+              style: 'destructive' as const,
+              onPress: () => confirmBlockUser(otherUser.id, otherLabel, () => setBlockedOther(true)),
+            },
+      );
+    }
+    Alert.alert('Message options', undefined, buttons);
+  };
 
   const replaceLocalWithServer = useCallback((clientMessageId: string, serverMessage: ChatMessageRecord) => {
     setMessages((prev) => {
@@ -469,7 +536,11 @@ export default function ChatScreen({ route, navigation }: any) {
     const isMine = item.senderId === myId;
     return (
       <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
-        <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}
+          onLongPress={() => openMessageMenu(item)}
+        >
           {item.media?.url && item.media.category === 'IMAGE' ? (
             <Image source={{ uri: item.media.url }} style={styles.image} resizeMode="cover" />
           ) : item.media?.url && item.media.category === 'VIDEO' ? (
@@ -497,7 +568,7 @@ export default function ChatScreen({ route, navigation }: any) {
             </Text>
             {isMine ? renderReceipt(item) : null}
           </View>
-        </View>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -521,6 +592,33 @@ export default function ChatScreen({ route, navigation }: any) {
           </Text>
           {presenceLabel ? <Text style={styles.headerPresence}>{presenceLabel}</Text> : null}
         </View>
+        {user && otherUser ? (
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={() =>
+                setReportTarget({ targetType: 'USER', targetId: otherUser.id, label: otherLabel })
+              }
+              accessibilityLabel="Report user"
+            >
+              <Text style={styles.headerAction}>Report</Text>
+            </TouchableOpacity>
+            {blockedOther ? (
+              <TouchableOpacity
+                onPress={() => confirmUnblockUser(otherUser.id, otherLabel, () => setBlockedOther(false))}
+                accessibilityLabel="Unblock user"
+              >
+                <Text style={[styles.headerAction, styles.headerActionDanger]}>Unblock</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={() => confirmBlockUser(otherUser.id, otherLabel, () => setBlockedOther(true))}
+                accessibilityLabel="Block user"
+              >
+                <Text style={[styles.headerAction, styles.headerActionDanger]}>Block</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : null}
       </View>
 
       {loading ? (
@@ -601,6 +699,14 @@ export default function ChatScreen({ route, navigation }: any) {
           </View>
         </KeyboardAvoidingView>
       )}
+
+      <ReportModal
+        visible={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        targetType={reportTarget?.targetType ?? 'USER'}
+        targetId={reportTarget?.targetId ?? ''}
+        targetLabel={reportTarget?.label}
+      />
     </View>
   );
 }
@@ -625,6 +731,9 @@ const styles = StyleSheet.create({
   backButton: { paddingHorizontal: 8, paddingVertical: 6 },
   backText: { color: '#007AFF', fontSize: 28, lineHeight: 30 },
   headerMain: { flex: 1, marginLeft: 10 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 8 },
+  headerAction: { fontSize: 14, fontWeight: '600', color: '#007AFF' },
+  headerActionDanger: { color: '#D92D20' },
   headerName: { fontSize: 16, fontWeight: '700' },
   headerPresence: { fontSize: 12, color: '#666666', marginTop: 1 },
   listContent: { paddingHorizontal: 12, paddingVertical: 10 },

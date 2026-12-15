@@ -14,6 +14,7 @@ import ChatScreen from './src/screens/ChatScreen';
 import NewChatScreen from './src/screens/NewChatScreen';
 import CommunitiesScreen from './src/screens/CommunitiesScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import BlockedUsersScreen from './src/screens/BlockedUsersScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import { AuthProvider, useAuth } from './src/store/AuthContext';
@@ -25,6 +26,7 @@ import {
 const Tab = createBottomTabNavigator();
 const HomeStackNavigator = createNativeStackNavigator();
 const ChatsStackNavigator = createNativeStackNavigator();
+const ProfileStackNavigator = createNativeStackNavigator();
 
 // Phase 5A: push-notification taps navigate through this container ref.
 const navigationRef = createNavigationContainerRef<any>();
@@ -50,6 +52,15 @@ function ChatsStack() {
   );
 }
 
+function ProfileStack() {
+  return (
+    <ProfileStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <ProfileStackNavigator.Screen name="ProfileHome" component={ProfileScreen} />
+      <ProfileStackNavigator.Screen name="BlockedUsers" component={BlockedUsersScreen} />
+    </ProfileStackNavigator.Navigator>
+  );
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -64,7 +75,7 @@ function MainTabs() {
       <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: 'Discover', tabBarIcon: () => <Text>D</Text> }} />
       <Tab.Screen name="Chats" component={ChatsStack} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
       <Tab.Screen name="Communities" component={CommunitiesScreen} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile', tabBarIcon: () => <Text>P</Text> }} />
+      <Tab.Screen name="Profile" component={ProfileStack} options={{ title: 'Profile', tabBarIcon: () => <Text>P</Text> }} />
     </Tab.Navigator>
   );
 }

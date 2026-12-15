@@ -290,4 +290,34 @@ Following the dependency structure from the project instructions:
   dev launcher consumes the launch intent in dev builds). No
   billing-enabled Firebase service is required at any step.
 
-**Awaiting owner approval for Phase 5A. No later phase has been started.**
+**Phase 6 - Moderation Foundation: IMPLEMENTED + LIVE-VERIFIED**
+
+- Backend: `ModerationModule` — user reports with predefined reasons,
+  server-derived severity, duplicate-active `409`, endpoint throttle +
+  hourly DB cap; dedicated `UserBlock` model with idempotent
+  block/unblock/list and server-side enforcement across profiles,
+  friends, feed/comments, post interactions, and chat (REST + socket;
+  legacy `Connection.BLOCKED` still honored). Moderator queue APIs
+  (`/moderation/*`) behind a DB-backed `RolesGuard`
+  (`GUARDIAN`/`ADMIN`/`ARCHITECT`): list/detail/assign/status, actions
+  WARN/MUTE/SUSPEND/BAN/REMOVE_CONTENT/ESCALATE with required reason,
+  user restore; guardians cannot permanently ban, self-moderation and
+  privileged-target rules enforced; suspension/ban bump `tokenVersion`,
+  mute restricts mutations via `restrictedUntil` in `JwtAuthGuard`
+  (socket handshakes refuse suspended users). Every decision writes a
+  `ModerationAction` audit row. Migration
+  `20261215130000_phase6_moderation` additive (verified backup first;
+  data preserved).
+- Mobile: shared report modal (post, comment, user, message targets),
+  block/unblock confirmation flows with live blocked-state reflection,
+  chat header + message long-press actions, and a Blocked users screen
+  under a Profile stack.
+- Verification: backend `tsc` clean; suite **211 passed | 1 skipped**;
+  mobile `tsc` clean; Android export OK. Live harness ~75 checks 0
+  failures (reports/blocks/enforcement/moderation actions/audit DB
+  rows) and emulator UI smoke (report submit, block/unblock, blocked
+  list, chat actions, long-press menu). Moderator roles are currently
+  provisioned in the DB; no role-management admin API yet. Guardian AI
+  remains Phase 9; public random chat not introduced.
+
+**Awaiting owner approval for Phase 6. No later phase has been started.**

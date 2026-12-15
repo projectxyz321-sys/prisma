@@ -335,4 +335,41 @@ describe('PostsService', () => {
       expect(prisma.comment.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('Phase 6 blocking', () => {
+    it('feed excludes posts from hidden (blocked) authors', async () => {
+      const blocksService: any = {
+        getHiddenUserIds: vi.fn(async () => ['author-2']),
+        isBlockedBetween: vi.fn(async () => false),
+      };
+      const blockedService = new PostsService(prisma, storage, blocksService);
+      prisma.post.findMany.mockResolvedValue([]);
+      await blockedService.getFeed('viewer-1', { limit: 20 });
+      const where = prisma.post.findMany.mock.calls[0][0].where;
+      expect(where.authorId).toEqual({ notIn: ['author-2'] });
+    });
+
+    it('guest feed applies no block filtering', async () => {
+      const blocksService: any = {
+        getHiddenUserIds: vi.fn(async () => ['author-2']),
+        isBlockedBetween: vi.fn(async () => false),
+      };
+      const blockedService = new PostsService(prisma, storage, blocksService);
+      prisma.post.findMany.mockResolvedValue([]);
+      await blockedService.getFeed(null, { limit: 20 });
+      const where = prisma.post.findMany.mock.calls[0][0].where;
+      expect(where.authorId).toBeUndefined();
+      expect(blocksService.getHiddenUserIds).not.toHaveBeenCalled();
+    });
+
+    it('hides posts from blocked authors (404 on detail and like)', async () => {
+      const blocksService: any = {
+        getHiddenUserIds: vi.fn(async () => []),
+        isBlockedBetween: vi.fn(async () => true),
+      };
+      const blockedService = new PostsService(prisma, storage, blocksService);
+      await expect(blockedService.getPostById('viewer-1', 'post-1')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(blockedService.likePost('viewer-1', 'post-1')).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
 });

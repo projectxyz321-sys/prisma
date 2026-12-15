@@ -21,6 +21,7 @@ import {
 import type { MediaCategory } from '../services/api';
 import { useAuth } from '../store/AuthContext';
 import { initPushNotifications } from '../services/pushNotifications';
+import { useNavigation } from '@react-navigation/native';
 import SignInPrompt from '../components/SignInPrompt';
 
 const PROFILE_VISIBILITY_OPTIONS: { value: ProfileVisibility; label: string }[] = [
@@ -50,6 +51,7 @@ export default function ProfileScreen() {
 
 function ProfileScreenInner() {
   const { user, logout, logoutAll } = useAuth();
+  const navigation = useNavigation<any>();
   const [me, setMe] = useState<AuthUser | null>(null);
   const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -363,6 +365,13 @@ function ProfileScreenInner() {
         </>
       ) : null}
 
+      <TouchableOpacity
+        style={styles.secondaryButton}
+        onPress={() => navigation.navigate('BlockedUsers')}
+        disabled={loading}
+      >
+        <Text style={styles.secondaryButtonText}>Blocked users</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.secondaryButton} onPress={load} disabled={loading}>
         <Text style={styles.secondaryButtonText}>Reload profile</Text>
       </TouchableOpacity>

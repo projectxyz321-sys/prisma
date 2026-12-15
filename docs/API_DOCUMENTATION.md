@@ -282,13 +282,48 @@ Push preferences live on the existing privacy settings
 | POST | `/communities/:id/join` | Join community | Yes |
 | POST | `/communities/:id/leave` | Leave community | Yes |
 
-### Moderation
+### Moderation & Blocking (Phase 6)
+
+Reporting (authenticated; throttled 10/min per user + 20/hour DB cap):
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| POST | `/reports` | Submit report | Yes |
-| GET | `/reports` | List reports (Admin/Guardian) | Yes |
-| PATCH | `/reports/:id` | Resolve report | Yes (Admin/Guardian) |
+| POST | `/reports` | Submit report — predefined `reason` (`SPAM`, `HARASSMENT`, `HATE_SPEECH`, `VIOLENT_CONTENT`, `SEXUAL_CONTENT`, `SELF_HARM`, `IMPERSONATION`, `PRIVATE_INFO`, `OTHER`), `targetType` (`USER`/`POST`/`COMMENT`/`MESSAGE`), `targetId` (UUID), optional `description` (max 500). Severity is derived server-side. Duplicate active report by same reporter+target → `409`. Self/own-content reports → `400`. | Yes |
+| GET | `/reports/me?limit=` | List my submitted reports (owner-scoped) | Yes |
+
+Blocking (authenticated, idempotent):
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/users/:userId/block` | Block user (re-block returns existing block) | Yes |
+| DELETE | `/users/:userId/block` | Unblock user (`404` when no block exists) | Yes |
+| GET | `/users/me/blocked` | List users I blocked (summary + `blockedAt`) | Yes |
+
+Blocked pairs are enforced server-side everywhere: profiles `404`,
+friend requests/accepts rejected, blocked authors hidden from feed and
+comment lists, post detail/likes/comments `404`, chat create/message
+send rejected (REST + Socket.IO). Legacy `Connection.BLOCKED` chat
+checks are retained.
+
+Moderator queue (roles `GUARDIAN`/`ADMIN`/`ARCHITECT` checked against
+the DB role by `RolesGuard`; everyone else `403`):
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/moderation/reports?status=&targetType=&cursor=&limit=` | List moderation queue (cursor pagination) | Moderator |
+| GET | `/moderation/reports/:id` | Report detail incl. audit actions | Moderator |
+| PATCH | `/moderation/reports/:id/assign` | Assign to moderator (defaults to caller); sets `REVIEWING` | Moderator |
+| PATCH | `/moderation/reports/:id/status` | Status transition `REVIEWING`/`RESOLVED`/`DISMISSED` (dismissals audited) | Moderator |
+| POST | `/moderation/reports/:id/actions` | Take action: `actionType` (`WARN`, `MUTE`, `SUSPEND`, `BAN`, `REMOVE_CONTENT`, `ESCALATE`), `reason` (required), `durationDays` (1–365; required for `SUSPEND`, `MUTE` defaults 7) | Moderator |
+| POST | `/moderation/users/:userId/restore` | Clear ban/suspension/restriction (audited `RESTORE`) | Moderator |
+
+Guardrails: Guardians cannot permanently ban; nobody moderates
+themselves/their own content; non-ARCHITECT moderators cannot action
+ADMIN/ARCHITECT accounts. `SUSPEND`/`BAN` bump `tokenVersion`
+(immediate token revocation); `MUTE` sets `restrictedUntil` (mutating
+requests `403`, refresh/logout/devices exempt); `REMOVE_CONTENT`
+soft-deletes posts/comments and hard-deletes messages. Every action
+writes a `ModerationAction` audit row.
 
 ### Matching
 

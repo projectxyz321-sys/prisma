@@ -312,6 +312,9 @@ export class ChatsGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
       if (!user || !user.isActive || user.isBanned) {
         return null;
       }
+      if (user.suspendedUntil && user.suspendedUntil > new Date()) {
+        return null;
+      }
       if ((payload.tv ?? 0) !== user.tokenVersion) {
         return null;
       }

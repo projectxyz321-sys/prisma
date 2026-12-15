@@ -10,6 +10,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError } from '../services/api';
+import { useAuth } from '../store/AuthContext';
+import ReportModal from '../components/ReportModal';
+import { confirmBlockUser, confirmUnblockUser } from '../utils/blocking';
 import { formatFullDate } from '../utils/time';
 
 interface PublicProfile {
@@ -28,9 +31,12 @@ interface PublicProfile {
 export default function PublicProfileScreen({ route, navigation }: any) {
   const { username } = route.params as { username: string };
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reportVisible, setReportVisible] = useState(false);
+  const [blocked, setBlocked] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,6 +44,17 @@ export default function PublicProfileScreen({ route, navigation }: any) {
     try {
       const data = (await api.getProfileByUsername(username)) as PublicProfile;
       setProfile(data);
+      // Phase 6: reflect an existing block for signed-in viewers.
+      if (user && data.userId !== user.id) {
+        try {
+          const result = await api.listBlockedUsers();
+          setBlocked(result.blocked.some((entry) => entry.userId === data.userId));
+        } catch {
+          setBlocked(false);
+        }
+      } else {
+        setBlocked(false);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 404
@@ -49,7 +66,7 @@ export default function PublicProfileScreen({ route, navigation }: any) {
     } finally {
       setLoading(false);
     }
-  }, [username]);
+  }, [username, user]);
 
   useEffect(() => {
     load();
@@ -123,6 +140,49 @@ export default function PublicProfileScreen({ route, navigation }: any) {
               </Text>
             </View>
           ) : null}
+
+          {user && profile.userId !== user.id ? (
+            <View style={styles.actionsRow}>
+              <TouchableOpacity style={styles.reportButton} onPress={() => setReportVisible(true)}>
+                <Text style={styles.reportButtonText}>Report user</Text>
+              </TouchableOpacity>
+              {blocked ? (
+                <TouchableOpacity
+                  style={styles.unblockButton}
+                  onPress={() =>
+                    confirmUnblockUser(
+                      profile.userId,
+                      profile.displayName || `@${profile.username}`,
+                      () => setBlocked(false),
+                    )
+                  }
+                >
+                  <Text style={styles.unblockButtonText}>Unblock</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={styles.blockButton}
+                  onPress={() =>
+                    confirmBlockUser(
+                      profile.userId,
+                      profile.displayName || `@${profile.username}`,
+                      () => setBlocked(true),
+                    )
+                  }
+                >
+                  <Text style={styles.blockButtonText}>Block</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : null}
+
+          <ReportModal
+            visible={reportVisible}
+            onClose={() => setReportVisible(false)}
+            targetType="USER"
+            targetId={profile.userId}
+            targetLabel={`@${profile.username}`}
+          />
         </ScrollView>
       )}
     </View>
@@ -178,4 +238,11 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   limitedNoteText: { color: '#666666', fontSize: 14 },
+  actionsRow: { flexDirection: 'row', gap: 12, marginTop: 24 },
+  reportButton: { borderWidth: 1, borderColor: '#007AFF', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  reportButtonText: { color: '#007AFF', fontSize: 15, fontWeight: '600' },
+  blockButton: { borderWidth: 1, borderColor: '#D92D20', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  blockButtonText: { color: '#D92D20', fontSize: 15, fontWeight: '600' },
+  unblockButton: { borderWidth: 1, borderColor: '#B3261E', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  unblockButtonText: { color: '#B3261E', fontSize: 15, fontWeight: '600' },
 });

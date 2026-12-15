@@ -58,6 +58,58 @@ export interface DeviceSummary {
   updatedAt: string;
 }
 
+// Phase 6: moderation types.
+export type ReportTargetType = 'USER' | 'POST' | 'COMMENT' | 'MESSAGE';
+
+export type ReportReasonValue =
+  | 'SPAM'
+  | 'HARASSMENT'
+  | 'HATE_SPEECH'
+  | 'VIOLENT_CONTENT'
+  | 'SEXUAL_CONTENT'
+  | 'SELF_HARM'
+  | 'IMPERSONATION'
+  | 'PRIVATE_INFO'
+  | 'OTHER';
+
+export const REPORT_REASON_OPTIONS: { value: ReportReasonValue; label: string }[] = [
+  { value: 'SPAM', label: 'Spam or scam' },
+  { value: 'HARASSMENT', label: 'Harassment or bullying' },
+  { value: 'HATE_SPEECH', label: 'Hate speech or symbols' },
+  { value: 'VIOLENT_CONTENT', label: 'Violence or threats' },
+  { value: 'SEXUAL_CONTENT', label: 'Sexual or inappropriate content' },
+  { value: 'SELF_HARM', label: 'Self-harm or dangerous behavior' },
+  { value: 'IMPERSONATION', label: 'Impersonation' },
+  { value: 'PRIVATE_INFO', label: 'Shares private information' },
+  { value: 'OTHER', label: 'Something else' },
+];
+
+export interface ReportRecord {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  description: string | null;
+  status: string;
+  severity: string;
+  createdAt: string;
+}
+
+export interface BlockedUserSummary {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  blockedAt: string;
+}
+
+export interface BlockResult {
+  blockerId: string;
+  blockedId: string;
+  createdAt: string;
+  alreadyBlocked: boolean;
+}
+
 export type MediaCategory = 'PROFILE_PICTURE' | 'IMAGE' | 'VIDEO';
 export type MediaVisibility = 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
 
@@ -562,6 +614,36 @@ export const api = {
 
   async listDevices(): Promise<DeviceSummary[]> {
     return request<DeviceSummary[]>('/devices', { auth: true });
+  },
+
+  // Phase 6: reporting and blocking.
+  async createReport(payload: {
+    targetType: ReportTargetType;
+    targetId: string;
+    reason: ReportReasonValue;
+    description?: string;
+  }): Promise<ReportRecord> {
+    return request<ReportRecord>('/reports', {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async listMyReports(limit = 20): Promise<{ reports: ReportRecord[] }> {
+    return request<{ reports: ReportRecord[] }>(`/reports/me?limit=${limit}`, { auth: true });
+  },
+
+  async blockUser(userId: string): Promise<BlockResult> {
+    return request<BlockResult>(`/users/${userId}/block`, { method: 'POST', auth: true });
+  },
+
+  async unblockUser(userId: string): Promise<void> {
+    return request<void>(`/users/${userId}/block`, { method: 'DELETE', auth: true });
+  },
+
+  async listBlockedUsers(): Promise<{ blocked: BlockedUserSummary[] }> {
+    return request<{ blocked: BlockedUserSummary[] }>('/users/me/blocked', { auth: true });
   },
 
   async initiateMediaUpload(payload: InitiateMediaUploadPayload): Promise<InitiateMediaUploadResponse> {

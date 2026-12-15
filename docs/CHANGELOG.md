@@ -1,5 +1,80 @@
 # Changelog
 
+## v0.7.0 - Phase 6: Moderation Foundation (2026-12-15)
+
+- Backend (`ModerationModule`): reporting + blocking + guarded
+  moderation queue with audit trail.
+  - Reports (`POST /reports`, `GET /reports/me`): predefined reasons
+    only (`SPAM`...`OTHER`, description max 500); severity derived
+    server-side (e.g. `SELF_HARM` → CRITICAL); self/own-content reports
+    rejected; duplicate active report by same reporter+target returns
+    `409`; endpoint throttle 10/min plus 20/hour DB-backed cap.
+  - Blocking (`POST`/`DELETE /users/:userId/block`,
+    `GET /users/me/blocked`): new `UserBlock` model (unique pair,
+    cascade FKs) — distinct from legacy `Connection.BLOCKED`, which
+    chat checks still honor. Idempotent block; unblock of a non-block
+    is `404`. Enforcement is server-side in users/posts/chats: blocked
+    profiles `404`, no friend requests/accepts, blocked authors hidden
+    from feed/comments, post detail/likes/comments `404`, chat create
+    and message sends (REST + Socket.IO) rejected. Deduplicated
+    `getHiddenUserIds` (both directions) drives feed/profile filtering;
+    guarded by presence of an optional `BlocksService` so existing
+    module wiring/tests keep working.
+  - Moderator APIs (`GET /moderation/reports`,
+    `GET /moderation/reports/:id`, `PATCH .../assign`,
+    `PATCH .../status`, `POST .../actions`,
+    `POST /moderation/users/:userId/restore`): `RolesGuard` reads the
+    role from the DB (never the token) for `GUARDIAN`/`ADMIN`/
+    `ARCHITECT`; `ELITE*` confer nothing. Actions
+    `WARN`/`MUTE`/`SUSPEND`/`BAN`/`REMOVE_CONTENT`/`ESCALATE` with
+    required reason; guardians cannot permanently ban; self-moderation
+    and non-ARCHITECT actioning of ADMIN/ARCHITECT accounts are `403`.
+    `MUTE` sets `restrictedUntil` (guard blocks mutating requests with
+    `403`, exempting refresh/logout/devices; suspended users degrade
+    to guest on optional-auth and are refused socket handshakes);
+    `SUSPEND`/`BAN` set `suspendedUntil`/`isBanned` and bump
+    `tokenVersion` for immediate revocation; `REMOVE_CONTENT`
+    soft-deletes posts/comments, hard-deletes messages; `ESCALATE`
+    raises severity one tier. Dismissals and restores are audited;
+    every decision appends a `ModerationAction` row.
+  - Migration `20261215130000_phase6_moderation` additive (`UserBlock`
+    table, `User.suspendedUntil`/`restrictedUntil`,
+    `Report.assignedToId`/`updatedAt`, `ActionType.DISMISS`/`RESTORE`),
+    verified backup first (`backups/chatting_app_pre_phase6_moderation_20261215_211936.dump`),
+    applied with `prisma migrate deploy`; data preserved. Two live-run
+    fixes: `JwtAuthGuard` catch-all no longer converts the restricted
+    `403` into a generic `401`, and self-moderation is `403`
+    (matching the other authorization guards). `ModerationModule`
+    imports `AuthModule` via `forwardRef` (guard `JwtService` DI).
+- Mobile: shared `ReportModal` (required reason radio list, optional
+  description, inline server errors) wired into public profiles
+  (Report user), post detail (header Report for non-owners, per-comment
+  Report), and chat (header Report/Block, message long-press
+  Report/Block menu). Shared `confirmBlockUser`/`confirmUnblockUser`
+  Alert flows (`src/utils/blocking.ts`); profile actions reflect live
+  blocked state. New `BlockedUsersScreen` (list + unblock, refresh on
+  focus, empty state) under a `ProfileStack` with a "Blocked users"
+  entry in Profile privacy. API client: `createReport`,
+  `listBlockedUsers`, `blockUser`, `unblockUser`, `listMyReports`.
+- Verification: backend `tsc` clean; suite **211 passed | 1 skipped**
+  (new blocks/reports/moderation services, roles + JWT guards,
+  block-awareness in posts/chats/users); mobile `tsc` clean; Android
+  export OK; `prisma migrate status` up to date (6 migrations). Live
+  REST harness **~75 checks, 0 failures**: report create/severity/
+  duplicate-409/self-400/invalid-reason-400 for USER/POST/COMMENT/
+  MESSAGE targets, non-moderator `403`, guardian list/detail/assign,
+  guardian BAN `403`, WARN audit + RESOLVED, ESCALATE one tier,
+  duplicate-on-active `409`, SUSPEND-without-duration `400`, MUTE
+  blocks posting `403`, DISMISS audit, block idempotency + profile
+  `404` + feed hiding + message rejection + unblock `204`/re-unblock
+  `404`, self-moderation `403`, SUSPEND token rejection `401`,
+  RESTORE clears restriction (re-login + post OK), audit rows in DB.
+  Emulator UI smoke (dev build): post report modal submit, profile
+  Report/Block + confirmation + Unblock flip, Blocked users list +
+  unblock + empty state, chat header actions, message long-press menu.
+  Moderator roles are provisioned directly in the DB (no admin
+  role-management API in this phase). No later phase started.
+
 ## v0.6.1 - Phase 5A: Notification Foundation (FCM) (2026-12-15)
 
 - Backend (`DevicesModule`): authenticated FCM device-token registry

@@ -11,6 +11,7 @@ import { StorageService } from '../media/storage.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
 import { SendFriendRequestDto } from './dto/friend.dto.js';
+import { BlocksService } from '../moderation/blocks.service.js';
 
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'support', 'help', 'helpdesk', 'api', 'system',
@@ -37,6 +38,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly blocksService?: BlocksService,
   ) {}
 
   async healthCheck(): Promise<string> {
@@ -88,6 +90,12 @@ export class UsersService {
 
     const ownerId = profile.userId;
     const isOwner = viewerId === ownerId;
+
+    // Phase 6: a blocked relationship (either direction) hides the
+    // profile entirely, without leaking that it exists.
+    if (!isOwner && viewerId && this.blocksService && (await this.blocksService.isBlockedBetween(viewerId, ownerId))) {
+      throw new NotFoundException('Profile not found');
+    }
 
     let isFriend = false;
     if (!isOwner && viewerId) {
@@ -364,6 +372,11 @@ export class UsersService {
       throw new BadRequestException('You cannot add yourself as a friend.');
     }
 
+    // Phase 6: blocked users cannot start friend requests in either direction.
+    if (this.blocksService && (await this.blocksService.isBlockedBetween(userId, addresseeId))) {
+      throw new ForbiddenException('Cannot send a friend request to this user.');
+    }
+
     const addresseeProfile = await this.prisma.profile.findUnique({
       where: { userId: addresseeId },
       select: { friendRequestPermission: true },
@@ -419,6 +432,9 @@ export class UsersService {
 
   async acceptFriendRequest(userId: string, connectionId: string) {
     const connection = await this.findIncomingPendingOrThrow(userId, connectionId);
+    if (this.blocksService && (await this.blocksService.isBlockedBetween(userId, connection.requesterId))) {
+      throw new ForbiddenException('You cannot interact with this user.');
+    }
     await this.prisma.connection.update({
       where: { id: connection.id },
       data: { status: 'ACCEPTED' },
@@ -447,8 +463,16 @@ export class UsersService {
       },
       select: { requesterId: true, addresseeId: true },
     });
+    // Phase 6: blocked relationships are hidden from the friends list.
+    const hidden = this.blocksService
+      ? new Set(await this.blocksService.getHiddenUserIds(userId))
+      : new Set<string>();
+    const visible = connections.filter((conn) => {
+      const otherId = conn.requesterId === userId ? conn.addresseeId : conn.requesterId;
+      return !hidden.has(otherId);
+    });
     const friends = await Promise.all(
-      connections.map((conn) =>
+      visible.map((conn) =>
         this.toFriendSummary(conn.requesterId === userId ? conn.addresseeId : conn.requesterId),
       ),
     );
@@ -461,8 +485,12 @@ export class UsersService {
       orderBy: { createdAt: 'desc' },
       select: { id: true, requesterId: true, createdAt: true },
     });
+    const hidden = this.blocksService
+      ? new Set(await this.blocksService.getHiddenUserIds(userId))
+      : new Set<string>();
+    const visible = rows.filter((row) => !hidden.has(row.requesterId));
     const requests = await Promise.all(
-      rows.map(async (row) => ({
+      visible.map(async (row) => ({
         connectionId: row.id,
         requestedAt: row.createdAt,
         user: await this.toFriendSummary(row.requesterId),

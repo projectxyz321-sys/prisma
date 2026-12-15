@@ -10,6 +10,7 @@ import { ChatType, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { StorageService } from '../media/storage.service.js';
 import { PushService, type NewChatMessagePushInput } from '../devices/push.service.js';
+import { BlocksService } from '../moderation/blocks.service.js';
 import { PresenceService } from './presence.service.js';
 import type {
   ListChatsQueryDto,
@@ -63,6 +64,7 @@ export class ChatsService {
     private readonly storage: StorageService,
     private readonly presence: PresenceService,
     @Optional() private readonly pushService?: PushService,
+    @Optional() private readonly blocksService?: BlocksService,
   ) {}
 
   async createOrGetDirectChat(userId: string, participantId: string): Promise<any> {
@@ -189,6 +191,7 @@ export class ChatsService {
 
   async sendMessage(userId: string, chatId: string, dto: SendMessageDto): Promise<SendMessageResult> {
     await this.getParticipantOrThrow(userId, chatId);
+    await this.assertUserCanPost(userId);
 
     const otherUserId = await this.getDirectChatOtherUserId(chatId, userId);
     if (!otherUserId) {
@@ -505,7 +508,31 @@ export class ChatsService {
     }
   }
 
+  /**
+   * Phase 6: suspended/restricted accounts cannot send chat messages.
+   * Enforced here (not only in the HTTP guard) because the Socket.IO
+   * gateway calls sendMessage directly.
+   */
+  private async assertUserCanPost(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { suspendedUntil: true, restrictedUntil: true },
+    });
+    const now = new Date();
+    if (user?.suspendedUntil && user.suspendedUntil > now) {
+      throw new ForbiddenException('Account temporarily suspended.');
+    }
+    if (user?.restrictedUntil && user.restrictedUntil > now) {
+      throw new ForbiddenException('Account temporarily restricted from posting.');
+    }
+  }
+
   private async isBlockedBetween(a: string, b: string): Promise<boolean> {
+    // Phase 6: dedicated user blocks (either direction).
+    if (this.blocksService && (await this.blocksService.isBlockedBetween(a, b))) {
+      return true;
+    }
+    // Legacy Connection BLOCKED status is still honored.
     const blocked = await this.prisma.connection.findFirst({
       where: {
         status: 'BLOCKED',

@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthGuard } from '../jwt-auth.guard.js';
 import { vi } from 'vitest';
 
@@ -70,5 +70,58 @@ describe('JwtAuthGuard - tokenVersion revocation', () => {
     );
 
     await expect(guard.canActivate(makeContext(req()))).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects suspended users with a suspended-specific 401', async () => {
+    const guard = makeGuard(
+      { sub: 'u1', role: 'USER', tv: 0 },
+      {
+        id: 'u1',
+        isActive: true,
+        isBanned: false,
+        tokenVersion: 0,
+        suspendedUntil: new Date(Date.now() + 60_000),
+        restrictedUntil: null,
+      },
+    );
+
+    await expect(guard.canActivate(makeContext(req()))).rejects.toThrow('Account temporarily suspended.');
+  });
+
+  it('rejects mutating requests from restricted users with 403 (not generic 401)', async () => {
+    const guard = makeGuard(
+      { sub: 'u1', role: 'USER', tv: 0 },
+      {
+        id: 'u1',
+        isActive: true,
+        isBanned: false,
+        tokenVersion: 0,
+        suspendedUntil: null,
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+    );
+    const r = { headers: { authorization: 'Bearer test-token' }, method: 'POST', originalUrl: '/posts' };
+
+    await expect(guard.canActivate(makeContext(r))).rejects.toThrow(ForbiddenException);
+    await expect(guard.canActivate(makeContext(r))).rejects.toThrow(
+      'Account temporarily restricted from posting.',
+    );
+  });
+
+  it('allows safe methods for restricted users', async () => {
+    const guard = makeGuard(
+      { sub: 'u1', role: 'USER', tv: 0 },
+      {
+        id: 'u1',
+        isActive: true,
+        isBanned: false,
+        tokenVersion: 0,
+        suspendedUntil: null,
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+    );
+    const r = { headers: { authorization: 'Bearer test-token' }, method: 'GET', originalUrl: '/posts/feed' };
+
+    await expect(guard.canActivate(makeContext(r))).resolves.toBe(true);
   });
 });

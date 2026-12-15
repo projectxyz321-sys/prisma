@@ -4,7 +4,7 @@ import { UsersService } from '../users.service.js';
 
 const now = new Date('2026-12-15T10:00:00.000Z');
 
-function makeService() {
+function makeService(blocksService?: any) {
   const prisma: any = {
     user: {
       findUnique: vi.fn(async () => ({
@@ -28,7 +28,7 @@ function makeService() {
       update: vi.fn(async () => ({})),
     },
   };
-  const service = new UsersService(prisma, undefined);
+  const service = new UsersService(prisma, undefined, blocksService);
   return { service, prisma };
 }
 
@@ -52,6 +52,13 @@ describe('UsersService friend requests (Phase 5 prerequisite)', () => {
     const result = await service.sendFriendRequest('u1', { userId: 'u2' });
     expect(result.status).toBe('PENDING');
     expect(prisma.connection.create).toHaveBeenCalled();
+  });
+
+  it('rejects friend requests when a Phase 6 block exists', async () => {
+    const blocksService: any = { isBlockedBetween: vi.fn(async () => true) };
+    const { service, prisma } = makeService(blocksService);
+    await expect(service.sendFriendRequest('u1', { userId: 'u2' })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.connection.create).not.toHaveBeenCalled();
   });
 
   it('auto-accepts when the other user already requested you', async () => {

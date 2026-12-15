@@ -10,6 +10,7 @@ import { MediaModule } from './media/media.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { ChatsModule } from './chats/chats.module.js';
 import { DevicesModule } from './devices/devices.module.js';
+import { ModerationModule } from './moderation/moderation.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { DevicesModule } from './devices/devices.module.js';
     PostsModule,
     ChatsModule,
     DevicesModule,
+    ModerationModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

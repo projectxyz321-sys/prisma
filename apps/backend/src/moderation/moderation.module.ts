@@ -1,0 +1,18 @@
+import { Module, forwardRef } from '@nestjs/common';
+import { PrismaService } from '../common/prisma/prisma.service.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { MediaModule } from '../media/media.module.js';
+import { BlocksController } from './blocks.controller.js';
+import { BlocksService } from './blocks.service.js';
+import { ModerationController } from './moderation.controller.js';
+import { ModerationService } from './moderation.service.js';
+import { ReportsController } from './reports.controller.js';
+import { ReportsService } from './reports.service.js';
+
+@Module({
+  imports: [forwardRef(() => AuthModule), MediaModule],
+  controllers: [BlocksController, ReportsController, ModerationController],
+  providers: [BlocksService, ReportsService, ModerationService, PrismaService],
+  exports: [BlocksService],
+})
+export class ModerationModule {}

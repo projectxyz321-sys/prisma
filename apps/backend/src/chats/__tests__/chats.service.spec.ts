@@ -9,7 +9,7 @@ import { ChatsService } from '../chats.service.js';
 
 const now = new Date('2026-12-15T10:00:00.000Z');
 
-function makeService(pushService?: any) {
+function makeService(pushService?: any, blocksService?: any) {
   const tx: any = {
     chatParticipant: { update: vi.fn(async () => ({})) },
     message: {
@@ -53,7 +53,7 @@ function makeService(pushService?: any) {
 
   const storage: any = { isConfigured: () => false, createPresignedGetUrl: vi.fn() };
   const presence: any = { isOnline: () => false, isOnlineWithRedis: vi.fn(async () => false) };
-  const service = new ChatsService(prisma, storage, presence, pushService);
+  const service = new ChatsService(prisma, storage, presence, pushService, blocksService);
   return { service, prisma, tx, presence };
 }
 
@@ -305,6 +305,41 @@ describe('ChatsService.sendMessage', () => {
     const result = await service.sendMessage('u1', 'chat-1', { content: 'hi', clientMessageId: 'c-1' });
     expect(result.deduped).toBe(true);
     expect(pushService.notifyNewChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('rejects sending when a Phase 6 block exists between participants', async () => {
+    const blocksService: any = { isBlockedBetween: vi.fn(async () => true) };
+    const { service, prisma } = makeService(undefined, blocksService);
+    prisma.message.findUnique.mockResolvedValue(null);
+    prisma.message.create.mockResolvedValue({
+      id: 'm2',
+      chatId: 'chat-1',
+      senderId: 'u1',
+      content: 'hello',
+      clientMessageId: 'c-9',
+      status: 'SENT',
+      deliveredAt: null,
+      readAt: null,
+      createdAt: now,
+      media: null,
+    });
+    await expect(
+      service.sendMessage('u1', 'chat-1', { content: 'hello', clientMessageId: 'c-9' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects sending while the sender is temporarily restricted (Phase 6 mute)', async () => {
+    const { service, prisma } = makeService();
+    prisma.user.findUnique.mockResolvedValue({
+      suspendedUntil: null,
+      restrictedUntil: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    prisma.message.findUnique.mockResolvedValue(null);
+    await expect(
+      service.sendMessage('u1', 'chat-1', { content: 'hello', clientMessageId: 'c-10' }),
+    ).rejects.toThrow('temporarily restricted');
+    expect(prisma.message.create).not.toHaveBeenCalled();
   });
 });
 

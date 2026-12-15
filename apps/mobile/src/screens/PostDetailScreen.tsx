@@ -15,9 +15,16 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, ApiError, type CommentRecord, type PostRecord } from '../services/api';
+import {
+  api,
+  ApiError,
+  type CommentRecord,
+  type PostRecord,
+  type ReportTargetType,
+} from '../services/api';
 import { useAuth } from '../store/AuthContext';
 import PostCard from '../components/PostCard';
+import ReportModal from '../components/ReportModal';
 import { formatRelativeTime } from '../utils/time';
 
 const PAGE_SIZE = 20;
@@ -35,6 +42,12 @@ export default function PostDetailScreen({ route, navigation }: any) {
   const [error, setError] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
   const [sending, setSending] = useState(false);
+  // Phase 6: active report target (post or comment) for the shared modal.
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ReportTargetType;
+    targetId: string;
+    label?: string;
+  } | null>(null);
   const cursorRef = useRef<string | null>(null);
   cursorRef.current = commentsCursor;
   const hasFocusedOnce = useRef(false);
@@ -235,6 +248,13 @@ export default function PostDetailScreen({ route, navigation }: any) {
               <Text style={[styles.headerAction, styles.deleteAction]}>Delete</Text>
             </TouchableOpacity>
           </View>
+        ) : user ? (
+          <TouchableOpacity
+            onPress={() => setReportTarget({ targetType: 'POST', targetId: post.id, label: 'this post' })}
+            accessibilityLabel="Report post"
+          >
+            <Text style={styles.headerAction}>Report</Text>
+          </TouchableOpacity>
         ) : (
           <View style={styles.headerSpacer} />
         )}
@@ -276,6 +296,20 @@ export default function PostDetailScreen({ route, navigation }: any) {
             {(item.isOwnComment || post.isOwnPost) && user ? (
               <TouchableOpacity onPress={() => deleteComment(item)} accessibilityLabel="Delete comment">
                 <Text style={styles.commentDelete}>Delete</Text>
+              </TouchableOpacity>
+            ) : null}
+            {user && !item.isOwnComment ? (
+              <TouchableOpacity
+                onPress={() =>
+                  setReportTarget({
+                    targetType: 'COMMENT',
+                    targetId: item.id,
+                    label: `comment by ${item.author.displayName || item.author.username || 'this user'}`,
+                  })
+                }
+                accessibilityLabel="Report comment"
+              >
+                <Text style={styles.commentReport}>Report</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -342,6 +376,14 @@ export default function PostDetailScreen({ route, navigation }: any) {
           </TouchableOpacity>
         </View>
       )}
+
+      <ReportModal
+        visible={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        targetType={reportTarget?.targetType ?? 'POST'}
+        targetId={reportTarget?.targetId ?? ''}
+        targetLabel={reportTarget?.label}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -392,6 +434,7 @@ const styles = StyleSheet.create({
   commentAuthor: { fontWeight: '600', color: '#111111', fontSize: 14 },
   commentContent: { fontSize: 15, color: '#111111', marginTop: 3, lineHeight: 20 },
   commentDelete: { color: '#D92D20', fontSize: 13, fontWeight: '600', paddingLeft: 10, paddingTop: 2 },
+  commentReport: { color: '#007AFF', fontSize: 13, fontWeight: '600', paddingLeft: 10, paddingTop: 2 },
   emptyComments: { padding: 28, alignItems: 'center' },
   emptyCommentsText: { color: '#888888', fontSize: 15 },
   footer: { paddingVertical: 16, alignItems: 'center' },

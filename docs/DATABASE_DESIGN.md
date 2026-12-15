@@ -668,6 +668,10 @@ model NearbyReport {
 - `Profile.pushNotificationsEnabled` / `showMessagePreview` - push prefs gating sends/previews (Phase 5A)
 - `Connection.requesterId` / `Connection.addresseeId` - connection lookups
 - `Report.status` - moderation queue
+- `Report.assignedToId` - current handler (Phase 6)
+- `UserBlock (blockerId, blockedId)` - block pair uniqueness/dedup (`@@unique` Phase 6)
+- `UserBlock.blockedId` - incoming-block lookups (`@@index` Phase 6)
+- `User.suspendedUntil` / `User.restrictedUntil` - active punishment windows enforced by `JwtAuthGuard` (Phase 6)
 - `MarketplaceListing.status` - approved listings
 - `Subscription.userId` - active subscriptions
 
@@ -700,6 +704,17 @@ model NearbyReport {
   are never exposed via API responses; invalid tokens reported by FCM
   (`registration-token-not-registered`, malformed-token
   `invalid-argument`) are deleted on send.
+- **Phase 6 moderation:** Applied via migration
+  `20261215130000_phase6_moderation` (additive: new `UserBlock` table —
+  `blockerId`/`blockedId` user FKs with cascade, `createdAt`,
+  `@@unique([blockerId, blockedId])`, `@@index([blockedId])` — plus
+  `User.suspendedUntil`, `User.restrictedUntil`, `Report.assignedToId`,
+  `Report.updatedAt`, and `DISMISS`/`RESTORE` values on the `ActionType`
+  enum) with `prisma migrate deploy` after a verified backup; existing
+  rows preserved. `Report` rows are moderation cases; every moderator
+  decision (including dismiss/restore) appends an immutable
+  `ModerationAction` audit row. Block state is distinct from the legacy
+  `Connection.BLOCKED` status; both are honored by chat enforcement.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

@@ -19,6 +19,10 @@ model User {
   role          UserRole  @default(USER)
   isActive      Boolean   @default(true)
   isBanned        Boolean   @default(false)
+  // Phase 6: temporary suspension / posting restriction end times.
+  // Null = not in effect. Enforced by JwtAuthGuard.
+  suspendedUntil  DateTime?
+  restrictedUntil DateTime?
   tokenVersion    Int       @default(0)
   lastSeenAt      DateTime?
   bannedReason    String?
@@ -48,6 +52,8 @@ model User {
   communityGuardianships CommunityGuardian[] @relation("UserCommunityGuardianships")
   ownedCommunities Community[]        @relation("UserOwnedCommunities")
   commentLikes   CommentLike[]        @relation("UserCommentLikes")
+  blocksGiven    UserBlock[]          @relation("UserBlocksGiven")
+  blocksReceived UserBlock[]          @relation("UserBlocksReceived")
 }
 
 enum UserRole {
@@ -456,7 +462,10 @@ model Report {
   severity    ModerationSeverity @default(MEDIUM)
   reviewedBy  String?
   reviewedAt  DateTime?
+  // Phase 6: moderator currently handling the case.
+  assignedToId String?
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt @default(now())
 
   reporter User @relation("UserReports", fields: [reporterId], references: [id], onDelete: Cascade)
   actions ModerationAction[] @relation("ModerationActionReports")
@@ -508,6 +517,23 @@ enum ActionType {
   BAN
   REMOVE_CONTENT
   ESCALATE
+  DISMISS
+  RESTORE
+}
+
+// Phase 6: user-to-user blocking (distinct from the legacy
+// Connection BLOCKED status, which is still honored by chats).
+model UserBlock {
+  id        String   @id @default(uuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("UserBlocksGiven", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("UserBlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
 }
 
 // FaceOff

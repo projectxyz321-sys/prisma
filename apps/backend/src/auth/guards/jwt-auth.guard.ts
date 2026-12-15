@@ -1,4 +1,4 @@
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException, HttpException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -35,6 +35,25 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('User not found or account disabled.');
       }
 
+      // Phase 6 moderation restrictions (DB-backed, so they apply to
+      // already-issued access tokens immediately):
+      // - suspendedUntil in the future blocks all authenticated access.
+      // - restrictedUntil in the future blocks mutating requests, except
+      //   session maintenance (refresh/logout) and device registration.
+      const now = new Date();
+      if (user.suspendedUntil && user.suspendedUntil > now) {
+        throw new UnauthorizedException('Account temporarily suspended.');
+      }
+      if (user.restrictedUntil && user.restrictedUntil > now) {
+        const method = ((request as any).method ?? 'GET') as string;
+        const url = ((request as any).originalUrl ?? (request as any).url ?? '') as string;
+        const exempt =
+          url.startsWith('/auth/refresh') || url.startsWith('/auth/logout') || url.startsWith('/devices');
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && !exempt) {
+          throw new ForbiddenException('Account temporarily restricted from posting.');
+        }
+      }
+
       // Revocation check: access tokens carry the user's tokenVersion ("tv")
       // at issuance. Logout-all bumps it, instantly invalidating every
       // previously issued access token. Tokens issued before this claim
@@ -59,7 +78,9 @@ export class JwtAuthGuard implements CanActivate {
       request.user = payload;
       return true;
     } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
+      // Preserve intentional authz outcomes (suspended/restricted); only
+      // genuine token verification failures become a generic 401.
+      if (error instanceof HttpException) throw error;
       throw new UnauthorizedException('Invalid or expired token.');
     }
   }

@@ -36,7 +36,7 @@ export class OptionalJwtAuthGuard implements CanActivate {
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
       });
-      if (!user || !user.isActive || user.isBanned) {
+      if (!user || !user.isActive || user.isBanned || (user.suspendedUntil && user.suspendedUntil > new Date())) {
         return true;
       }
       if ((payload.tv ?? 0) !== user.tokenVersion) {

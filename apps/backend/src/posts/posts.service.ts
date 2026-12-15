@@ -13,6 +13,7 @@ import {
   PaginationQueryDto,
   UpdatePostDto,
 } from './dto/post.dto.js';
+import { BlocksService } from '../moderation/blocks.service.js';
 
 export const POST_CONTENT_MAX_LENGTH = 2000;
 export const COMMENT_CONTENT_MAX_LENGTH = 500;
@@ -69,11 +70,14 @@ export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly blocksService?: BlocksService,
   ) {}
 
   async getFeed(viewerId: string | null, query: PaginationQueryDto) {
     const limit = this.normalizeLimit(query.limit);
     const friendIds = viewerId ? await this.getAcceptedFriendIds(viewerId) : new Set<string>();
+    const hiddenIds =
+      viewerId && this.blocksService ? await this.blocksService.getHiddenUserIds(viewerId) : [];
 
     const orConditions: any[] = [{ visibility: PostVisibility.PUBLIC }];
     if (viewerId) {
@@ -97,7 +101,12 @@ export class PostsService {
     }
 
     const posts = await this.prisma.post.findMany({
-      where: { deletedAt: null, OR: orConditions },
+      where: {
+        deletedAt: null,
+        OR: orConditions,
+        // Phase 6: never surface content from blocked relationships.
+        ...(viewerId && hiddenIds.length > 0 ? { authorId: { notIn: hiddenIds } } : {}),
+      },
       include: POST_INCLUDE,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -305,8 +314,14 @@ export class PostsService {
       }
     }
 
+    const hiddenIds =
+      viewerId && this.blocksService ? await this.blocksService.getHiddenUserIds(viewerId) : [];
     const comments = await this.prisma.comment.findMany({
-      where: { postId, deletedAt: null },
+      where: {
+        postId,
+        deletedAt: null,
+        ...(hiddenIds.length > 0 ? { authorId: { notIn: hiddenIds } } : {}),
+      },
       include: AUTHOR_SELECT,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
@@ -378,6 +393,16 @@ export class PostsService {
       include: POST_INCLUDE,
     });
     if (!post || post.deletedAt) {
+      throw new NotFoundException('Post not found.');
+    }
+    // Phase 6: blocked relationships cannot view/interact with the post
+    // (covers detail, like, and comment creation uniformly).
+    if (
+      viewerId &&
+      viewerId !== post.authorId &&
+      this.blocksService &&
+      (await this.blocksService.isBlockedBetween(viewerId, post.authorId))
+    ) {
       throw new NotFoundException('Post not found.');
     }
     const friendIds = viewerId ? await this.getAcceptedFriendIds(viewerId) : new Set<string>();
