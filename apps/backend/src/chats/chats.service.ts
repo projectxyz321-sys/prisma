@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ChatType, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { StorageService } from '../media/storage.service.js';
+import { PushService, type NewChatMessagePushInput } from '../devices/push.service.js';
 import { PresenceService } from './presence.service.js';
 import type {
   ListChatsQueryDto,
@@ -60,6 +62,7 @@ export class ChatsService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly presence: PresenceService,
+    @Optional() private readonly pushService?: PushService,
   ) {}
 
   async createOrGetDirectChat(userId: string, participantId: string): Promise<any> {
@@ -247,7 +250,16 @@ export class ChatsService {
         },
         include: MESSAGE_INCLUDE,
       });
-      return { message: await this.toMessageView(created, new Map()), deduped: false };
+      const message = await this.toMessageView(created, new Map());
+      this.notifyRecipientInBackground({
+        chatId,
+        messageId: created.id,
+        senderId: userId,
+        recipientId: otherUserId,
+        content,
+        mediaType,
+      });
+      return { message, deduped: false };
     } catch (error) {
       if ((error as { code?: string }).code === 'P2002') {
         if (clientMessageId) {
@@ -265,6 +277,28 @@ export class ChatsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Best-effort FCM push for a newly persisted message. Skipped when the
+   * recipient already has a live socket (they receive it in realtime) and
+   * never allowed to fail the send itself.
+   */
+  private notifyRecipientInBackground(input: NewChatMessagePushInput): void {
+    void (async () => {
+      try {
+        if (!this.pushService || input.recipientId === input.senderId) {
+          return;
+        }
+        if (this.presence.isOnline(input.recipientId)) {
+          return;
+        }
+        await this.pushService.notifyNewChatMessage(input);
+      } catch {
+        // Push delivery is best-effort; persistence and socket delivery
+        // have already succeeded.
+      }
+    })();
   }
 
   async markDeliveredByRecipient(userId: string, messageId: string): Promise<any> {

@@ -1,5 +1,56 @@
 # Changelog
 
+## v0.6.1 - Phase 5A: Notification Foundation (FCM) (2026-12-15)
+
+- Backend (`DevicesModule`): authenticated FCM device-token registry
+  (`POST /devices` register/refresh upsert, `GET /devices` own list
+  without token values, `DELETE /devices/:token` owner-scoped remove;
+  multiple devices per account, tokens reassign on account switch).
+  `PushService` (firebase-admin `sendEachForMulticast`) notifies the
+  recipient of new persisted chat messages only — never the sender,
+  skipped while the recipient has a live socket or
+  `pushNotificationsEnabled=false`. Lock-screen bodies stay generic
+  unless `showMessagePreview` is enabled; data payload carries ids only
+  (`type/chatId/messageId/senderId`). Invalid tokens
+  (`registration-token-not-registered`) are pruned on send. Lazy init
+  from `FIREBASE_SERVICE_ACCOUNT_PATH` (root `.env`); unconfigured =
+  sending disabled, registration still works. FCM only; no paid
+  Firebase services or billing. Migration
+  `20261215120000_phase5a_notifications` additive (`DeviceToken` table,
+  `Profile.pushNotificationsEnabled=true`, `Profile.showMessagePreview=false`),
+  verified backup first, data preserved.
+- Mobile: React Native Firebase messaging (modular API; classic
+  registration tokens for now) + `expo-notifications` + `expo-dev-client`.
+  `messages` Android channel, Android 13+ permission request, token
+  registration after sign-in, refresh-on-rotate, unregister + token
+  invalidation on sign-out, entry-file background handler, foreground
+  local banners (suppressed for the open conversation), and tap
+  navigation to the chat (cold-start taps stash until login/navigation
+  ready). Native Firebase loads lazily so Expo Go still boots with push
+  disabled; live delivery requires a development build. Push toggles
+  added to Profile privacy (push on/off, previews). Config:
+  `expo-dev-client`/`expo-notifications`/RNFirebase plugins, Android
+  package `com.chattingapplication.mobile`, `POST_NOTIFICATIONS`,
+  `googleServicesFile` (file itself is manual setup, gitignored).
+- Verification: backend `tsc` clean, suite **163 passed | 1 skipped**
+  (push payload/privacy/cleanup, device registry, chats push-hook
+  tests); mobile `tsc` clean; Android export OK; live REST harness
+  17/17 (registration, multi-device, refresh, token move, unregister
+  ownership, 401/400, prefs, send-on-push-path). **Live on-device FCM
+  delivery verified** on the Android emulator (Play services) with a
+  development build: token fetched + registered at sign-in; foreground
+  message in the open chat delivered by socket with no duplicate banner;
+  background and process-killed (terminated) messages posted
+  notifications with generic bodies by default and message previews only
+  when `showMessagePreview` is on; `pushNotificationsEnabled=off`
+  suppressed delivery; background tap opened the conversation; a
+  malformed bogus token was pruned after send (FCM
+  `invalid-argument` added to the prune codes from this live test).
+  Known limits: auth tokens are memory-only, so a terminated-state tap
+  lands signed-out and needs sign-in before the conversation can open;
+  Android force-stop (stopped state) drops pushes until the next launch
+  (platform behavior). No later phase started.
+
 ## v0.6.0 - Phase 5: Social Chat (2026-12-15)
 
 - Backend (`ChatsModule`): authenticated one-to-one SOCIAL chats between

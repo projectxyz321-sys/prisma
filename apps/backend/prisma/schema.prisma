@@ -26,6 +26,7 @@ model User {
   updatedAt     DateTime  @updatedAt
 
   profile       Profile?              @relation("UserProfile")
+  devices       DeviceToken[]         @relation("UserDevices")
   media         Media[]               @relation("UserMedia")
   sessions      Session[]
   reports       Report[]              @relation("UserReports")
@@ -87,6 +88,11 @@ model Profile {
   friendRequestPermission VisibilityScope   @default(EVERYONE)
   onlineStatusVisibility  VisibilityScope   @default(EVERYONE)
   lastSeenVisibility      VisibilityScope   @default(EVERYONE)
+  // Phase 5A: push notification preferences (own profile only).
+  // Message bodies stay out of lock-screen notifications unless the
+  // user explicitly enables previews.
+  pushNotificationsEnabled Boolean @default(true)
+  showMessagePreview       Boolean @default(false)
   onboardingCompletedAt   DateTime?
   avatarMediaId           String? @unique
   membership    Membership @default(FREE)
@@ -95,6 +101,21 @@ model Profile {
   updatedAt     DateTime @updatedAt
   user          User     @relation("UserProfile", fields: [userId], references: [id], onDelete: Cascade)
   avatarMedia   Media?   @relation("ProfileAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+}
+
+// Phase 5A: FCM registration tokens per user/device. Tokens are
+// credentials for delivery only; they are never exposed to other users.
+model DeviceToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("UserDevices", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum Membership {

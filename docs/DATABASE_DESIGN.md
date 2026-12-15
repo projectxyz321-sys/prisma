@@ -663,6 +663,9 @@ model NearbyReport {
 - `Message.mediaId` - unique attachment link to Phase 3 media (`@unique` Phase 5; `ON DELETE SET NULL`)
 - `Message (senderId, clientMessageId)` - send idempotency/dedup (`@@unique` Phase 5)
 - `ChatParticipant.lastReadAt` / `lastReadMessageId` - per-participant unread counts (Phase 5)
+- `DeviceToken.token` - FCM delivery target (`@unique` Phase 5A)
+- `DeviceToken.userId` - devices per user / multi-device push (`@@index` Phase 5A)
+- `Profile.pushNotificationsEnabled` / `showMessagePreview` - push prefs gating sends/previews (Phase 5A)
 - `Connection.requesterId` / `Connection.addresseeId` - connection lookups
 - `Report.status` - moderation queue
 - `MarketplaceListing.status` - approved listings
@@ -687,6 +690,16 @@ model NearbyReport {
   `SENT -> DELIVERED -> READ` transition. Anonymous/Community chats are
   unchanged and deferred. Presence liveness lives in Redis
   (`presence:{userId}`, 90s TTL, best-effort) mirrored from sockets.
+- **Phase 5A notifications:** Applied via migration
+  `20261215120000_phase5a_notifications` (additive: new `DeviceToken`
+  table — `id`, `userId` FK cascade, `token` unique, `platform`,
+  timestamps, `@@index([userId])` — plus `Profile.pushNotificationsEnabled`
+  default `true` and `Profile.showMessagePreview` default `false`) with
+  `prisma migrate deploy` after a verified backup; existing rows
+  preserved. Tokens are delivery credentials for their owner only and
+  are never exposed via API responses; invalid tokens reported by FCM
+  (`registration-token-not-registered`, malformed-token
+  `invalid-argument`) are deleted on send.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

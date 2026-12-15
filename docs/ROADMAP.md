@@ -250,4 +250,44 @@ Following the dependency structure from the project instructions:
   and history/last-seen persistence across Expo Go force-stop +
   relogin). Test users/chats/media/objects were removed afterwards.
 
-**Awaiting owner approval for Phase 5. No later phase has been started.**
+**Phase 5A - Notification Foundation (FCM): IMPLEMENTED + LIVE-VERIFIED**
+
+- Backend: `DevicesModule` — authenticated device registration/upsert,
+  list (no token values), and unregister endpoints; `PushService`
+  (firebase-admin, lazy init from `FIREBASE_SERVICE_ACCOUNT_PATH`,
+  unconfigured = sending disabled, never throws into the send path).
+  New chat messages push to the recipient's devices only when they are
+  offline (no live socket), never to the sender, and only when
+  `pushNotificationsEnabled` allows; lock-screen bodies omit message
+  content unless `showMessagePreview` is on; invalid tokens are pruned
+  from FCM per-token errors. Preferences ride the existing privacy
+  settings endpoints. Migration `20261215120000_phase5a_notifications`
+  (additive `DeviceToken` table + two Profile columns; verified backup
+  first; data preserved). FCM only — no paid Firebase services, no billing.
+- Mobile: `@react-native-firebase/messaging` modular API +
+  `expo-notifications` (channel `messages`, foreground local banners,
+  tap responses) + `expo-dev-client`. Entry-file background handler,
+  Android 13+ `POST_NOTIFICATIONS` permission flow, token
+  register/refresh-on-rotate/unregister-on-sign-out, foreground
+  suppression for the open conversation, and tap navigation into the
+  relevant chat (background/quit taps stash until session + navigation
+  are ready). Firebase native module loads lazily so Expo Go still
+  boots with push disabled. Push toggles added to Profile privacy.
+- Verification: backend `tsc` clean; suite **163 passed | 1 skipped**
+  (new push/devices/chats-hook tests); mobile `tsc` clean; Android
+  export OK; Expo Go boot re-verified after lazy-load fix; live REST
+  harness 17/17 (register/multi-device/refresh/token-move/unregister
+  ownership/401/400/prefs partial updates/message send on the push path).
+  **Live on-device FCM verified** (Android emulator with Play services,
+  development build): sign-in token registration; foreground suppression
+  in the open chat; background + terminated (process-killed) delivery
+  with generic lock-screen bodies (previews only when opted in);
+  push-preference off suppresses; background tap navigates to the
+  conversation; malformed-token pruning confirmed live. Limits:
+  memory-only auth tokens mean terminated taps land signed-out until
+  sign-in; force-stop drops pushes until relaunch (platform behavior).
+  Cold-start tap deep-link still to re-check in a release build (the
+  dev launcher consumes the launch intent in dev builds). No
+  billing-enabled Firebase service is required at any step.
+
+**Awaiting owner approval for Phase 5A. No later phase has been started.**

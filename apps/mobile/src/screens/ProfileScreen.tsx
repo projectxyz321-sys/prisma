@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import {
   api,
   ApiError,
@@ -20,6 +20,7 @@ import {
 } from '../services/mediaUpload';
 import type { MediaCategory } from '../services/api';
 import { useAuth } from '../store/AuthContext';
+import { initPushNotifications } from '../services/pushNotifications';
 import SignInPrompt from '../components/SignInPrompt';
 
 const PROFILE_VISIBILITY_OPTIONS: { value: ProfileVisibility; label: string }[] = [
@@ -189,6 +190,11 @@ function ProfileScreenInner() {
       const updated = await api.updatePrivacySettings(privacy);
       setPrivacy(updated);
       setMessage('Privacy settings saved.');
+      if (updated.pushNotificationsEnabled) {
+        // (Re)run push init so permission/token registration happen if the
+        // user just turned pushes on. No-op when already initialized.
+        void initPushNotifications();
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save privacy settings.');
     } finally {
@@ -327,6 +333,26 @@ function ProfileScreenInner() {
             value={privacy.lastSeenVisibility}
             onSelect={(lastSeenVisibility) => setPrivacy((prev) => (prev ? { ...prev, lastSeenVisibility } : prev))}
           />
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Push notifications for new messages</Text>
+            <Switch
+              value={privacy.pushNotificationsEnabled}
+              onValueChange={(pushNotificationsEnabled) =>
+                setPrivacy((prev) => (prev ? { ...prev, pushNotificationsEnabled } : prev))
+              }
+              disabled={saving}
+            />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Show message previews in notifications</Text>
+            <Switch
+              value={privacy.showMessagePreview}
+              onValueChange={(showMessagePreview) =>
+                setPrivacy((prev) => (prev ? { ...prev, showMessagePreview } : prev))
+              }
+              disabled={saving || !privacy.pushNotificationsEnabled}
+            />
+          </View>
           <TouchableOpacity
             style={[styles.button, saving && styles.buttonDisabled]}
             onPress={handleSavePrivacy}
@@ -379,6 +405,18 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginTop: 28,
     marginBottom: 16,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+  },
+  switchLabel: {
+    fontSize: 16,
+    color: '#333333',
+    flexShrink: 1,
+    paddingRight: 12,
   },
   button: {
     backgroundColor: '#007AFF',

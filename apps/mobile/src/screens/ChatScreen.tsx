@@ -30,6 +30,7 @@ import {
   sendMessageViaSocket,
   type PresenceUpdate,
 } from '../services/chatSocket';
+import { setActivePushChatId } from '../services/pushNotifications';
 import {
   pickImage,
   pickVideo,
@@ -105,6 +106,13 @@ export default function ChatScreen({ route, navigation }: any) {
   nextCursorRef.current = nextCursor;
   const otherRef = useRef<ChatOtherUser | null>(otherUser);
   otherRef.current = otherUser;
+
+  // Foreground pushes for this conversation are suppressed in the push
+  // service while it is on screen (socket delivery already happened).
+  useEffect(() => {
+    setActivePushChatId(chatId);
+    return () => setActivePushChatId(null);
+  }, [chatId]);
 
   const replaceLocalWithServer = useCallback((clientMessageId: string, serverMessage: ChatMessageRecord) => {
     setMessages((prev) => {

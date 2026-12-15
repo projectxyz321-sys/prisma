@@ -47,6 +47,15 @@ export interface PrivacySettings {
   friendRequestPermission: VisibilityScope;
   onlineStatusVisibility: VisibilityScope;
   lastSeenVisibility: VisibilityScope;
+  pushNotificationsEnabled: boolean;
+  showMessagePreview: boolean;
+}
+
+export interface DeviceSummary {
+  id: string;
+  platform: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type MediaCategory = 'PROFILE_PICTURE' | 'IMAGE' | 'VIDEO';
@@ -299,6 +308,7 @@ export function registerTokenListener(
 export function setApiTokens(access: string | null, refresh: string | null): void {
   accessToken = access;
   refreshToken = refresh;
+  notifyTokensChanged();
 }
 
 export function clearApiTokens(): void {
@@ -530,6 +540,28 @@ export const api = {
       auth: true,
       body: payload,
     });
+  },
+
+  async registerDevice(
+    token: string,
+    platform: 'android' | 'ios' | 'web',
+  ): Promise<DeviceSummary> {
+    return request<DeviceSummary>('/devices', {
+      method: 'POST',
+      auth: true,
+      body: { token, platform },
+    });
+  },
+
+  async unregisterDevice(token: string): Promise<void> {
+    return request<void>(`/devices/${encodeURIComponent(token)}`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  async listDevices(): Promise<DeviceSummary[]> {
+    return request<DeviceSummary[]>('/devices', { auth: true });
   },
 
   async initiateMediaUpload(payload: InitiateMediaUploadPayload): Promise<InitiateMediaUploadResponse> {

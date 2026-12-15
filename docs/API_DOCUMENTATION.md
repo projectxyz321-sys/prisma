@@ -242,6 +242,36 @@ fail-open). Server -> client: `auth:error`, `presence:snapshot`,
 `presence:update`, `message:new`, `message:status`, `message:ack`
 (`{clientMessageId, ok, message|error}` emitted back to the sender).
 
+### Devices & Push Notifications (Phase 5A)
+
+FCM-only push for new chat messages (free tier; no other Firebase
+services). The mobile app registers its FCM registration token after
+sign-in and notification-permission grant; the backend stores one row
+per device token (multiple devices per account supported, token
+refresh re-upserts and reassigns on account switch). On a new persisted
+message the backend sends a multicast push to the recipient's devices —
+skipped when the recipient has a live socket, when
+`pushNotificationsEnabled` is off, or when the sender is the recipient.
+Token values are never returned by the API. Tokens Firebase reports as
+not registered (or malformed) are deleted automatically. Privacy: lock-screen body is
+generic (`You have a new message.` / media placeholders) unless the
+recipient enabled `showMessagePreview`; title is the sender's display
+name/username; data payload carries only ids
+(`type=chat-message, chatId, messageId, senderId`) for tap routing.
+Sending is disabled (registration/preferences still work) until
+`FIREBASE_SERVICE_ACCOUNT_PATH` points at a Firebase service-account
+key in the backend `.env`.
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/devices` | Register/refresh device token (`{token, platform: android\|ios\|web}`; `200`, no token echoed) | Yes |
+| GET | `/devices` | List own registered devices (no token values) | Yes |
+| DELETE | `/devices/:token` | Unregister one own token (`204`; `404` if not owned) | Yes |
+
+Push preferences live on the existing privacy settings
+(`GET`/`PATCH /users/me/privacy`): `pushNotificationsEnabled`
+(default `true`), `showMessagePreview` (default `false`).
+
 ### Communities
 
 | Method | Endpoint | Description | Auth |

@@ -8,6 +8,7 @@ import {
   type AuthUser,
 } from '../services/api';
 import { disconnectChatSocket, getChatSocket } from '../services/chatSocket';
+import { initPushNotifications, unregisterPushToken } from '../services/pushNotifications';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -49,6 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // presence and realtime delivery work from any tab. The handshake
         // auth function re-reads the freshest token on reconnects.
         void getChatSocket();
+        // Phase 5A: register/refresh this device's FCM token for pushes.
+        // No-ops in Expo Go and when notification permission is denied.
+        void initPushNotifications();
       }
     });
     return () => registerTokenListener(null);
@@ -75,6 +79,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
+      // Unregister this device's push token while the session is valid.
+      await unregisterPushToken();
       await api.logout();
     } catch {
       // Even if the server call fails, drop the local session.
@@ -85,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logoutAll = useCallback(async () => {
     try {
+      await unregisterPushToken();
       await api.logoutAll();
     } catch {
       // Even if the server call fails, drop the local session.

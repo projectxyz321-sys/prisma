@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Text } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -17,10 +17,17 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import { AuthProvider, useAuth } from './src/store/AuthContext';
+import {
+  flushPendingPushChatTap,
+  registerPushTapHandler,
+} from './src/services/pushNotifications';
 
 const Tab = createBottomTabNavigator();
 const HomeStackNavigator = createNativeStackNavigator();
 const ChatsStackNavigator = createNativeStackNavigator();
+
+// Phase 5A: push-notification taps navigate through this container ref.
+const navigationRef = createNavigationContainerRef<any>();
 
 function HomeStack() {
   return (
@@ -65,6 +72,25 @@ function MainTabs() {
 function RootNavigator() {
   const { user, isOnboardingCompleted, loginRequested, dismissLoginRequest } = useAuth();
 
+  // Notification taps (Phase 5A) open the relevant conversation. When the
+  // container is not ready yet (cold start, signed-out gate) the push
+  // service stashes the chatId and flushes it once navigation/session are up.
+  useEffect(() => {
+    return registerPushTapHandler((chatId) => {
+      if (!navigationRef.isReady()) {
+        return false;
+      }
+      navigationRef.navigate('Chats', { screen: 'ChatDetail', params: { chatId } });
+      return true;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      flushPendingPushChatTap();
+    }
+  }, [user]);
+
   // Signed-in users who have not finished onboarding keep the Phase 2 gate.
   if (user && !isOnboardingCompleted) {
     return <OnboardingScreen />;
@@ -77,7 +103,7 @@ function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={flushPendingPushChatTap}>
       <MainTabs />
     </NavigationContainer>
   );

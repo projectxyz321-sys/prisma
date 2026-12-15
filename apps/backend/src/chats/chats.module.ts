@@ -6,9 +6,10 @@ import { PresenceService } from './presence.service.js';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { MediaModule } from '../media/media.module.js';
+import { DevicesModule } from '../devices/devices.module.js';
 
 @Module({
-  imports: [forwardRef(() => AuthModule), MediaModule],
+  imports: [forwardRef(() => AuthModule), MediaModule, DevicesModule],
   controllers: [ChatsController],
   providers: [ChatsService, ChatsGateway, PresenceService, PrismaService],
   exports: [ChatsService, PresenceService],

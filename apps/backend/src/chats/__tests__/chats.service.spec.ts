@@ -9,7 +9,7 @@ import { ChatsService } from '../chats.service.js';
 
 const now = new Date('2026-12-15T10:00:00.000Z');
 
-function makeService() {
+function makeService(pushService?: any) {
   const tx: any = {
     chatParticipant: { update: vi.fn(async () => ({})) },
     message: {
@@ -53,8 +53,8 @@ function makeService() {
 
   const storage: any = { isConfigured: () => false, createPresignedGetUrl: vi.fn() };
   const presence: any = { isOnline: () => false, isOnlineWithRedis: vi.fn(async () => false) };
-  const service = new ChatsService(prisma, storage, presence);
-  return { service, prisma, tx };
+  const service = new ChatsService(prisma, storage, presence, pushService);
+  return { service, prisma, tx, presence };
 }
 
 function otherParticipant(overrides: any = {}) {
@@ -230,6 +230,81 @@ describe('ChatsService.sendMessage', () => {
     await expect(
       service.sendMessage('u1', 'chat-1', { mediaId: '11111111-1111-1111-1111-111111111111' }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('notifies the recipient via push for a new message when they are offline', async () => {
+    const pushService: any = {
+      notifyNewChatMessage: vi.fn(async () => ({ attempted: 1, sent: 1, removed: 0, skipped: null })),
+    };
+    const { service, prisma } = makeService(pushService);
+    prisma.message.findUnique.mockResolvedValue(null);
+    prisma.message.create.mockResolvedValue({
+      id: 'm2',
+      chatId: 'chat-1',
+      senderId: 'u1',
+      content: 'hello',
+      clientMessageId: 'c-2',
+      status: 'SENT',
+      deliveredAt: null,
+      readAt: null,
+      createdAt: now,
+      media: null,
+    });
+    const result = await service.sendMessage('u1', 'chat-1', { content: 'hello', clientMessageId: 'c-2' });
+    expect(result.deduped).toBe(false);
+    expect(pushService.notifyNewChatMessage).toHaveBeenCalledTimes(1);
+    expect(pushService.notifyNewChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatId: 'chat-1',
+        messageId: 'm2',
+        senderId: 'u1',
+        recipientId: 'u2',
+        content: 'hello',
+        mediaType: null,
+      }),
+    );
+  });
+
+  it('skips push when the recipient already has a live socket', async () => {
+    const pushService: any = { notifyNewChatMessage: vi.fn(async () => ({})) };
+    const { service, prisma, presence } = makeService(pushService);
+    presence.isOnline = () => true;
+    prisma.message.findUnique.mockResolvedValue(null);
+    prisma.message.create.mockResolvedValue({
+      id: 'm2',
+      chatId: 'chat-1',
+      senderId: 'u1',
+      content: 'hello',
+      clientMessageId: 'c-2',
+      status: 'SENT',
+      deliveredAt: null,
+      readAt: null,
+      createdAt: now,
+      media: null,
+    });
+    await service.sendMessage('u1', 'chat-1', { content: 'hello', clientMessageId: 'c-2' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pushService.notifyNewChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not push for a deduped message', async () => {
+    const pushService: any = { notifyNewChatMessage: vi.fn(async () => ({})) };
+    const { service, prisma } = makeService(pushService);
+    prisma.message.findUnique.mockResolvedValue({
+      id: 'm1',
+      chatId: 'chat-1',
+      senderId: 'u1',
+      content: 'hi',
+      clientMessageId: 'c-1',
+      status: 'SENT',
+      deliveredAt: null,
+      readAt: null,
+      createdAt: now,
+      media: null,
+    });
+    const result = await service.sendMessage('u1', 'chat-1', { content: 'hi', clientMessageId: 'c-1' });
+    expect(result.deduped).toBe(true);
+    expect(pushService.notifyNewChatMessage).not.toHaveBeenCalled();
   });
 });
 

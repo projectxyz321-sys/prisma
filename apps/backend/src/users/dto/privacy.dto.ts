@@ -1,4 +1,4 @@
-import { IsOptional, IsEnum, IsArray, ArrayMaxSize, IsString, Length } from 'class-validator';
+import { IsOptional, IsEnum, IsArray, ArrayMaxSize, IsString, Length, IsBoolean } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ProfileVisibility, VisibilityScope } from '@prisma/client';
 
@@ -22,6 +22,16 @@ export class UpdatePrivacySettingsDto {
   @IsOptional()
   @IsEnum(VisibilityScope)
   lastSeenVisibility?: VisibilityScope;
+
+  @ApiPropertyOptional({ default: true, description: 'Receive push notifications for new chat messages' })
+  @IsOptional()
+  @IsBoolean()
+  pushNotificationsEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Include message text previews in lock-screen notifications' })
+  @IsOptional()
+  @IsBoolean()
+  showMessagePreview?: boolean;
 }
 
 export class CompleteOnboardingDto {

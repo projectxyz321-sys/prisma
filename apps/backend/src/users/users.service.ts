@@ -28,6 +28,8 @@ const PRIVACY_SELECT = {
   friendRequestPermission: true,
   onlineStatusVisibility: true,
   lastSeenVisibility: true,
+  pushNotificationsEnabled: true,
+  showMessagePreview: true,
 } as const;
 
 @Injectable()
@@ -264,6 +266,8 @@ export class UsersService {
         friendRequestPermission: dto.friendRequestPermission,
         onlineStatusVisibility: dto.onlineStatusVisibility,
         lastSeenVisibility: dto.lastSeenVisibility,
+        pushNotificationsEnabled: dto.pushNotificationsEnabled,
+        showMessagePreview: dto.showMessagePreview,
       },
       select: PRIVACY_SELECT,
     });
@@ -298,6 +302,8 @@ export class UsersService {
         friendRequestPermission: updated.friendRequestPermission,
         onlineStatusVisibility: updated.onlineStatusVisibility,
         lastSeenVisibility: updated.lastSeenVisibility,
+        pushNotificationsEnabled: updated.pushNotificationsEnabled,
+        showMessagePreview: updated.showMessagePreview,
       },
     };
   }
