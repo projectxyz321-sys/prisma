@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { MediaModule } from './media/media.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { ChatsModule } from './chats/chats.module.js';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { PostsModule } from './posts/posts.module.js';
     UsersModule,
     MediaModule,
     PostsModule,
+    ChatsModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

@@ -198,17 +198,49 @@ PUBLIC post; PRIVATE media only on a PRIVATE post).
 guests can view PUBLIC profiles; email/presence fields stay gated, and
 the avatar is returned as a short-lived presigned URL on full views.
 
-### Chats
+### Chats (Phase 5)
+
+Authenticated one-to-one SOCIAL chats between accepted friends only
+(Anonymous/Community chat types are unchanged and deferred). Direct
+chats are created idempotently per participant pair; non-participants,
+missing chats, and non-friends always see `404`/`403` as documented in
+code (self-chat `400`, blocked/non-friend `403`). Every message is
+persisted in PostgreSQL before broadcast. Send is idempotent via
+`clientMessageId` (unique per sender), so socket retries and reconnects
+never duplicate. Receipts are monotonic `SENT -> DELIVERED -> READ`;
+marking read also advances delivery. Media attachments reuse the
+Phase 3 pipeline: the sender uploads PRIVATE media first, then sends
+its `mediaId` (owner-only, must be `READY`, image/video); recipients
+get short-lived presigned GET URLs issued only after participant
+checks. Presence is privacy-gated (`onlineStatusVisibility` /
+`lastSeenVisibility`); online = socket connected (Redis mirror).
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/chats` | Get user's chats | Yes |
-| POST | `/chats` | Create chat | Yes |
-| GET | `/chats/:id/messages` | Get chat messages | Yes |
-| POST | `/chats/:id/messages` | Send message | Yes |
+| POST | `/chats` | Create-or-get direct chat with an accepted friend (`201`, `{participantId}`) | Yes |
+| GET | `/chats` | List chats by recent activity (`?limit=&before=`) with latest message, unread count, other-user presence | Yes |
+| GET | `/chats/:id` | Get one chat (participants only) | Yes |
+| GET | `/chats/:id/messages` | Message history, newest page first internally (`?before=&limit=`, max 50) | Yes |
+| POST | `/chats/:id/messages` | Send message (30/min; `{content?, mediaId?, clientMessageId?}`) | Yes |
+| POST | `/chats/:id/read` | Mark read up to `messageId` or latest (60/min) | Yes |
 
-Socket.IO namespace: `/chat`
-Events: `send_message`, `receive_message`, `typing`, `delivery_receipt`, `read_receipt`
+Friends prerequisite (Phase 5):
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/users/friends/request` | Send friend request by `userId` or `username` (reverse-pending auto-accepts) | Yes |
+| POST | `/users/friends/:connectionId/accept` | Accept incoming request (addressee only) | Yes |
+| POST | `/users/friends/:connectionId/reject` | Reject incoming request (addressee only) | Yes |
+| GET | `/users/friends` | List accepted friends | Yes |
+| GET | `/users/friends/requests/incoming` | List incoming pending requests | Yes |
+
+Socket.IO (default namespace; handshake `auth.token` or
+`Authorization: Bearer`, same JWT rules as REST). Rooms: `user:{id}`,
+`chat:{id}`. Client -> server: `presence:heartbeat`, `message:send`,
+`message:delivered`, `message:read` (Redis rate limit 30 sends/min,
+fail-open). Server -> client: `auth:error`, `presence:snapshot`,
+`presence:update`, `message:new`, `message:status`, `message:ack`
+(`{clientMessageId, ok, message|error}` emitted back to the sender).
 
 ### Communities
 

@@ -252,10 +252,13 @@ model ChatParticipant {
   leftAt    DateTime?
   isMuted   Boolean  @default(false)
   isBlocked Boolean  @default(false)
-  
-  chat  Chat @relation(fields: [chatId], references: [id])
-  user  User @relation(fields: [userId], references: [id])
-  
+  // Phase 5: last-read marker for per-participant unread counts.
+  lastReadAt        DateTime?
+  lastReadMessageId String?
+
+  chat  Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([chatId, userId])
 }
 
@@ -263,17 +266,31 @@ model Message {
   id          String   @id @default(uuid())
   chatId      String
   senderId    String
-  content     String
+  // Phase 5: nullable because a message may carry only media.
+  content     String?
   mediaUrl    String?
   mediaType   String?
+  // Phase 5: durable attachment link to the Phase 3 Media pipeline.
+  mediaId     String?  @unique
+  // Phase 5: client-generated idempotency key, unique per sender so
+  // socket retries/reconnects can never create duplicates.
+  clientMessageId String?
   status      MessageStatus @default(SENT)
+  // Phase 5: first DELIVERED / READ transition timestamps.
+  deliveredAt DateTime?
+  readAt      DateTime?
   replyToId   String?
   createdAt   DateTime @default(now())
-  
-  chat      Chat     @relation(fields: [chatId], references: [id])
-  sender    User     @relation(fields: [senderId], references: [id])
-  replyTo   Message? @relation(fields: [replyToId], references: [id])
-  statuses    MessageStatusLog[]
+
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender    User     @relation("UserMessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  media     Media?   @relation("MessageMedia", fields: [mediaId], references: [id], onDelete: SetNull)
+  replyTo   Message? @relation("MessageReplies", fields: [replyToId], references: [id])
+  statuses    MessageStatusLog[] @relation("MessageStatusLogs")
+  replies     Message[] @relation("MessageReplies")
+
+  @@unique([senderId, clientMessageId])
+  @@index([chatId, createdAt])
 }
 
 enum MessageStatus {
@@ -642,7 +659,10 @@ model NearbyReport {
 - `Like.postId` - like counts (`@@index([postId])` Phase 4; `@@unique([userId, postId])` keeps likes idempotent)
 - `Comment.postId` - comment threads (`@@index([postId, createdAt])` Phase 4)
 - `ChatParticipant.userId` - user's chats
-- `Message.chatId` - chat history
+- `Message.chatId` - chat history (`@@index([chatId, createdAt])` Phase 5)
+- `Message.mediaId` - unique attachment link to Phase 3 media (`@unique` Phase 5; `ON DELETE SET NULL`)
+- `Message (senderId, clientMessageId)` - send idempotency/dedup (`@@unique` Phase 5)
+- `ChatParticipant.lastReadAt` / `lastReadMessageId` - per-participant unread counts (Phase 5)
 - `Connection.requesterId` / `Connection.addresseeId` - connection lookups
 - `Report.status` - moderation queue
 - `MarketplaceListing.status` - approved listings
@@ -656,6 +676,17 @@ model NearbyReport {
   `prisma migrate deploy` after a verified backup; existing rows preserved.
   Post/comment deletion is soft (`deletedAt`); `likeCount`/`commentCount`
   are denormalized counters kept in sync by the posts service.
+- **Phase 5 chats:** Applied via migration `20261215090000_phase5_chats`
+  (additive: `Message.content` nullable, `Message.mediaId` unique FK to
+  `Media` with `ON DELETE SET NULL`, `Message.clientMessageId` +
+  `(senderId, clientMessageId)` unique, `deliveredAt`/`readAt`,
+  `ChatParticipant.lastReadAt`/`lastReadMessageId`,
+  `@@index([chatId, createdAt])`) with `prisma migrate deploy` after a
+  verified backup; existing rows preserved. Direct 1:1 SOCIAL chats are
+  persisted before broadcast; `MessageStatusLog` rows record every
+  `SENT -> DELIVERED -> READ` transition. Anonymous/Community chats are
+  unchanged and deferred. Presence liveness lives in Redis
+  (`presence:{userId}`, 90s TTL, best-effort) mirrored from sockets.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

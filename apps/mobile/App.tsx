@@ -10,6 +10,8 @@ import PublicProfileScreen from './src/screens/PublicProfileScreen';
 import CreatePostScreen from './src/screens/CreatePostScreen';
 import DiscoverScreen from './src/screens/DiscoverScreen';
 import ChatsScreen from './src/screens/ChatsScreen';
+import ChatScreen from './src/screens/ChatScreen';
+import NewChatScreen from './src/screens/NewChatScreen';
 import CommunitiesScreen from './src/screens/CommunitiesScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -18,6 +20,7 @@ import { AuthProvider, useAuth } from './src/store/AuthContext';
 
 const Tab = createBottomTabNavigator();
 const HomeStackNavigator = createNativeStackNavigator();
+const ChatsStackNavigator = createNativeStackNavigator();
 
 function HomeStack() {
   return (
@@ -27,6 +30,16 @@ function HomeStack() {
       <HomeStackNavigator.Screen name="PublicProfile" component={PublicProfileScreen} />
       <HomeStackNavigator.Screen name="Compose" component={CreatePostScreen} />
     </HomeStackNavigator.Navigator>
+  );
+}
+
+function ChatsStack() {
+  return (
+    <ChatsStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <ChatsStackNavigator.Screen name="ChatList" component={ChatsScreen} />
+      <ChatsStackNavigator.Screen name="ChatDetail" component={ChatScreen} />
+      <ChatsStackNavigator.Screen name="NewChat" component={NewChatScreen} />
+    </ChatsStackNavigator.Navigator>
   );
 }
 
@@ -42,7 +55,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: () => <Text>H</Text> }} />
       <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: 'Discover', tabBarIcon: () => <Text>D</Text> }} />
-      <Tab.Screen name="Chats" component={ChatsScreen} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
+      <Tab.Screen name="Chats" component={ChatsStack} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
       <Tab.Screen name="Communities" component={CommunitiesScreen} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile', tabBarIcon: () => <Text>P</Text> }} />
     </Tab.Navigator>

@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { UsersService } from './users.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
+import { SendFriendRequestDto } from './dto/friend.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { Public } from '../auth/decorators/public.decorator.js';
@@ -102,6 +103,53 @@ export class UsersController {
   @ApiResponse({ status: 409, description: 'Username taken' })
   async updateProfile(@CurrentUser() user: any, @Body() dto: UpdateProfileDto) {
     return this.usersService.updateProfile(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('friends/request')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send a friend request by userId or username (Phase 5 prerequisite for chats)' })
+  @ApiResponse({ status: 201, description: 'Request sent, already pending, or auto-accepted' })
+  @ApiResponse({ status: 409, description: 'Already friends' })
+  async sendFriendRequest(@CurrentUser() user: any, @Body() dto: SendFriendRequestDto) {
+    return this.usersService.sendFriendRequest(user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('friends/:connectionId/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Accept an incoming friend request' })
+  @ApiResponse({ status: 404, description: 'Friend request not found' })
+  async acceptFriendRequest(@CurrentUser() user: any, @Param('connectionId') connectionId: string) {
+    return this.usersService.acceptFriendRequest(user.sub, connectionId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('friends/:connectionId/reject')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Reject an incoming friend request' })
+  @ApiResponse({ status: 404, description: 'Friend request not found' })
+  async rejectFriendRequest(@CurrentUser() user: any, @Param('connectionId') connectionId: string) {
+    return this.usersService.rejectFriendRequest(user.sub, connectionId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('friends')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List accepted friends (with privacy-filtered presence)' })
+  async listFriends(@CurrentUser() user: any) {
+    return this.usersService.listFriends(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('friends/requests/incoming')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List incoming pending friend requests' })
+  async listIncomingFriendRequests(@CurrentUser() user: any) {
+    return this.usersService.listIncomingFriendRequests(user.sub);
   }
 
   @UseGuards(JwtAuthGuard)

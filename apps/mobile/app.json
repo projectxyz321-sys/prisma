@@ -27,7 +27,8 @@
         {
           "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can upload a profile picture or media."
         }
-      ]
+      ],
+      "expo-video"
     ]
   }
 }

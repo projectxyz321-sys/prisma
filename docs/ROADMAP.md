@@ -209,4 +209,45 @@ Following the dependency structure from the project instructions:
   (see DEPLOYMENT.md). Test/seed data created during verification was
   removed afterwards.
 
-**Awaiting owner approval for Phase 4. Phase 5 (Social Chat) has not been started.**
+**Phase 5 - Social Chat: COMPLETE (awaiting owner approval)**
+
+- Backend: `ChatsModule` (`ChatsService`/`ChatsGateway`/`PresenceService`)
+  with idempotent create-or-get direct 1:1 chats between accepted
+  friends (self-chat `400`, non-friend/blocked `403`, non-participant
+  `404`), chat list sorted by recent activity with latest message and
+  per-participant unread counts, cursor-paginated history, and
+  PostgreSQL-persisted messages (send idempotent via `clientMessageId`).
+  Socket.IO realtime (`message:send` ack, `message:new`,
+  `message:status`, `presence:snapshot`/`presence:update`, heartbeat;
+  Redis 30 sends/min) with receipts monotonic
+  `SENT -> DELIVERED -> READ` persisted via `MessageStatusLog`.
+  Presence respects Phase 2 privacy gates. Friends endpoints added
+  (`POST /users/friends/request`, accept/reject, list, incoming) as the
+  chat-entry prerequisite. DB migration `20261215090000_phase5_chats`
+  (additive; verified backup first; data preserved). Fix during E2E:
+  the global HTTP throttler crashed on WebSocket contexts — now a
+  WS-aware guard subclass (socket sends keep Redis rate limiting).
+- Mobile: Chats tab stack (`ChatList`, `ChatDetail`, `NewChat`) —
+  paginated conversation list with unread badges and live presence,
+  friend/requests screen with search-by-username requests, and a
+  realtime chat screen with optimistic sends (socket-first with REST
+  fallback on the same idempotency key), reconnect resync without
+  duplicates, Sending/Sent/Delivered/Read receipts, online/last-seen
+  header, and photo/video attachments through the Phase 3 Tigris
+  uploader (progress, tap-to-retry, inline `expo-video` playback).
+  Picker rejections (e.g. corrupt video metadata) are now caught in
+  chat/profile attach flows instead of failing silently.
+- Verification: backend `tsc --noEmit` clean; backend suite
+  **146 passed / 1 skipped** (incl. chats service/gateway and friends
+  tests); mobile `tsc --noEmit` clean; Android export OK. Live
+  two-user API + Socket.IO harness (32 checks + post-restart
+  persistence: friends-only gating, dedup, outsider `404`s, socket
+  auth/revocation, realtime delivery, auto-delivered, read receipts,
+  presence online/offline, media attach authorization, pagination,
+  unread clearing) and full Android-emulator E2E against a scripted
+  peer (text send/receive, photo + video attach with presigned URLs,
+  READ receipts, presence `Online` -> `Last seen now` on disconnect,
+  and history/last-seen persistence across Expo Go force-stop +
+  relogin). Test users/chats/media/objects were removed afterwards.
+
+**Awaiting owner approval for Phase 5. No later phase has been started.**

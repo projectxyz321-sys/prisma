@@ -157,8 +157,14 @@ function ProfileScreenInner() {
 
   async function handlePickAndUpload(category: MediaCategory) {
     if (uploadingCategory) return;
-    const picked =
-      category === 'PROFILE_PICTURE' ? await pickProfilePicture() : category === 'VIDEO' ? await pickVideo() : await pickImage();
+    let picked: PickedMedia | null;
+    try {
+      picked =
+        category === 'PROFILE_PICTURE' ? await pickProfilePicture() : category === 'VIDEO' ? await pickVideo() : await pickImage();
+    } catch {
+      setUploadError('Could not open that file. Please try a different one.');
+      return;
+    }
     if (!picked) return;
     await runUpload(picked, category);
   }

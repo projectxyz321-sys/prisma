@@ -151,6 +151,78 @@ export interface LikeResponse {
   likeCount: number;
 }
 
+export type ChatMessageStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+
+export interface ChatOtherUser {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface ChatMediaAttachment {
+  id: string;
+  category: 'IMAGE' | 'VIDEO';
+  mimeType: string;
+  url: string | null;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  chatId: string;
+  senderId: string;
+  content: string | null;
+  clientMessageId: string | null;
+  status: ChatMessageStatus;
+  deliveredAt: string | null;
+  readAt: string | null;
+  createdAt: string;
+  media: ChatMediaAttachment | null;
+}
+
+export interface ChatRecord {
+  id: string;
+  type: string;
+  createdAt: string;
+  updatedAt: string;
+  otherUser: ChatOtherUser | null;
+  lastMessage: ChatMessageRecord | null;
+  unreadCount: number;
+}
+
+export interface ChatListResponse {
+  chats: ChatRecord[];
+  nextCursor: string | null;
+}
+
+export interface ChatMessagesResponse {
+  messages: ChatMessageRecord[];
+  nextCursor: string | null;
+}
+
+export interface FriendSummary {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface FriendRequestResult {
+  connectionId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  friend?: FriendSummary;
+}
+
+export interface IncomingFriendRequest {
+  connectionId: string;
+  requestedAt: string;
+  user: FriendSummary;
+}
+
 export interface CreatePostPayload {
   content?: string;
   visibility?: PostVisibility;
@@ -299,6 +371,21 @@ function refreshTokensShared(): Promise<boolean> {
     });
   }
   return refreshInFlight;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+/** Returns a currently-valid access token, proactively refreshing if expired. Used by the chat socket handshake. */
+export async function ensureFreshAccessToken(): Promise<string | null> {
+  if (!accessToken) {
+    return null;
+  }
+  if (isAccessTokenExpired(accessToken)) {
+    await refreshTokensShared();
+  }
+  return accessToken;
 }
 
 function isAccessTokenExpired(token: string): boolean {
@@ -557,5 +644,93 @@ export const api = {
       `/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
       { method: 'DELETE', auth: true },
     );
+  },
+
+  async listChats(params: { limit?: number; before?: string } = {}): Promise<ChatListResponse> {
+    const search = new URLSearchParams();
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.before) search.set('before', params.before);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<ChatListResponse>(`/chats${suffix}`, { auth: true });
+  },
+
+  async createChat(participantId: string): Promise<ChatRecord> {
+    return request<ChatRecord>('/chats', {
+      method: 'POST',
+      auth: true,
+      body: { participantId },
+    });
+  },
+
+  async getChat(chatId: string): Promise<ChatRecord> {
+    return request<ChatRecord>(`/chats/${encodeURIComponent(chatId)}`, { auth: true });
+  },
+
+  async listChatMessages(
+    chatId: string,
+    params: { limit?: number; before?: string } = {},
+  ): Promise<ChatMessagesResponse> {
+    const search = new URLSearchParams();
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.before) search.set('before', params.before);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<ChatMessagesResponse>(
+      `/chats/${encodeURIComponent(chatId)}/messages${suffix}`,
+      { auth: true },
+    );
+  },
+
+  async sendChatMessage(
+    chatId: string,
+    payload: { content?: string; mediaId?: string; clientMessageId?: string },
+  ): Promise<ChatMessageRecord> {
+    return request<ChatMessageRecord>(`/chats/${encodeURIComponent(chatId)}/messages`, {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async markChatRead(
+    chatId: string,
+    messageId?: string,
+  ): Promise<{ chatId: string; upToMessageId: string | null; updatedCount: number }> {
+    return request(`/chats/${encodeURIComponent(chatId)}/read`, {
+      method: 'POST',
+      auth: true,
+      body: messageId ? { messageId } : {},
+    });
+  },
+
+  async listFriends(): Promise<{ friends: FriendSummary[] }> {
+    return request<{ friends: FriendSummary[] }>('/users/friends', { auth: true });
+  },
+
+  async sendFriendRequest(payload: { userId?: string; username?: string }): Promise<FriendRequestResult> {
+    return request<FriendRequestResult>('/users/friends/request', {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async acceptFriendRequest(connectionId: string): Promise<FriendRequestResult> {
+    return request<FriendRequestResult>(
+      `/users/friends/${encodeURIComponent(connectionId)}/accept`,
+      { method: 'POST', auth: true },
+    );
+  },
+
+  async rejectFriendRequest(connectionId: string): Promise<FriendRequestResult> {
+    return request<FriendRequestResult>(
+      `/users/friends/${encodeURIComponent(connectionId)}/reject`,
+      { method: 'POST', auth: true },
+    );
+  },
+
+  async listIncomingFriendRequests(): Promise<{ requests: IncomingFriendRequest[] }> {
+    return request<{ requests: IncomingFriendRequest[] }>('/users/friends/requests/incoming', {
+      auth: true,
+    });
   },
 };

@@ -7,6 +7,7 @@ import {
   type AuthResponse,
   type AuthUser,
 } from '../services/api';
+import { disconnectChatSocket, getChatSocket } from '../services/chatSocket';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -42,6 +43,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setHasAccessToken(!!access);
       if (!access) {
         setUser(null);
+        disconnectChatSocket();
+      } else {
+        // Keep the chat socket connected for the whole signed-in session so
+        // presence and realtime delivery work from any tab. The handshake
+        // auth function re-reads the freshest token on reconnects.
+        void getChatSocket();
       }
     });
     return () => registerTokenListener(null);

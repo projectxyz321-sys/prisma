@@ -1,8 +1,16 @@
-import { Injectable, ConflictException, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { StorageService } from '../media/storage.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
+import { SendFriendRequestDto } from './dto/friend.dto.js';
 
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'support', 'help', 'helpdesk', 'api', 'system',
@@ -314,6 +322,203 @@ export class UsersService {
     // Also delete all sessions
     await this.prisma.session.deleteMany({ where: { userId } });
     return { message: 'Account deleted successfully. Data will be permanently removed after 30 days.' };
+  }
+
+  /**
+   * Phase 5 prerequisite: minimal friend-request flow over the existing
+   * Connection table so one-to-one chats can require an ACCEPTED connection.
+   * Sending a request when the other user already requested you accepts it.
+   */
+  async sendFriendRequest(userId: string, dto: SendFriendRequestDto) {
+    const hasUserId = !!dto.userId;
+    const hasUsername = !!dto.username;
+    if (hasUserId === hasUsername) {
+      throw new BadRequestException('Provide exactly one of userId or username.');
+    }
+
+    let addresseeId: string | null = null;
+    if (dto.userId) {
+      const target = await this.prisma.user.findUnique({
+        where: { id: dto.userId },
+        select: { id: true },
+      });
+      addresseeId = target?.id ?? null;
+    } else {
+      const profile = await this.prisma.profile.findUnique({
+        where: { username: this.normalizeUsername(dto.username as string) },
+        select: { userId: true },
+      });
+      addresseeId = profile?.userId ?? null;
+    }
+
+    if (!addresseeId) {
+      throw new NotFoundException('User not found.');
+    }
+    if (addresseeId === userId) {
+      throw new BadRequestException('You cannot add yourself as a friend.');
+    }
+
+    const addresseeProfile = await this.prisma.profile.findUnique({
+      where: { userId: addresseeId },
+      select: { friendRequestPermission: true },
+    });
+    if (addresseeProfile?.friendRequestPermission === 'NOBODY') {
+      throw new ForbiddenException('This user is not accepting friend requests.');
+    }
+
+    const rows = await this.prisma.connection.findMany({
+      where: {
+        OR: [
+          { requesterId: userId, addresseeId },
+          { requesterId: addresseeId, addresseeId: userId },
+        ],
+      },
+    });
+
+    if (rows.some((row) => row.status === 'ACCEPTED')) {
+      throw new ConflictException('You are already friends.');
+    }
+    if (rows.some((row) => row.status === 'BLOCKED')) {
+      throw new ForbiddenException('Cannot send a friend request to this user.');
+    }
+
+    const mine = rows.find((row) => row.status === 'PENDING' && row.requesterId === userId);
+    if (mine) {
+      return { connectionId: mine.id, status: 'PENDING' as const, friend: await this.toFriendSummary(addresseeId) };
+    }
+
+    const theirs = rows.find((row) => row.status === 'PENDING' && row.requesterId === addresseeId);
+    if (theirs) {
+      await this.prisma.connection.update({
+        where: { id: theirs.id },
+        data: { status: 'ACCEPTED' },
+      });
+      return { connectionId: theirs.id, status: 'ACCEPTED' as const, friend: await this.toFriendSummary(addresseeId) };
+    }
+
+    const rejected = rows.find((row) => row.status === 'REJECTED');
+    if (rejected) {
+      await this.prisma.connection.update({
+        where: { id: rejected.id },
+        data: { requesterId: userId, addresseeId, status: 'PENDING' },
+      });
+      return { connectionId: rejected.id, status: 'PENDING' as const, friend: await this.toFriendSummary(addresseeId) };
+    }
+
+    const created = await this.prisma.connection.create({
+      data: { requesterId: userId, addresseeId, status: 'PENDING' },
+    });
+    return { connectionId: created.id, status: 'PENDING' as const, friend: await this.toFriendSummary(addresseeId) };
+  }
+
+  async acceptFriendRequest(userId: string, connectionId: string) {
+    const connection = await this.findIncomingPendingOrThrow(userId, connectionId);
+    await this.prisma.connection.update({
+      where: { id: connection.id },
+      data: { status: 'ACCEPTED' },
+    });
+    return {
+      connectionId: connection.id,
+      status: 'ACCEPTED' as const,
+      friend: await this.toFriendSummary(connection.requesterId),
+    };
+  }
+
+  async rejectFriendRequest(userId: string, connectionId: string) {
+    const connection = await this.findIncomingPendingOrThrow(userId, connectionId);
+    await this.prisma.connection.update({
+      where: { id: connection.id },
+      data: { status: 'REJECTED' },
+    });
+    return { connectionId: connection.id, status: 'REJECTED' as const };
+  }
+
+  async listFriends(userId: string) {
+    const connections = await this.prisma.connection.findMany({
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ requesterId: userId }, { addresseeId: userId }],
+      },
+      select: { requesterId: true, addresseeId: true },
+    });
+    const friends = await Promise.all(
+      connections.map((conn) =>
+        this.toFriendSummary(conn.requesterId === userId ? conn.addresseeId : conn.requesterId),
+      ),
+    );
+    return { friends };
+  }
+
+  async listIncomingFriendRequests(userId: string) {
+    const rows = await this.prisma.connection.findMany({
+      where: { addresseeId: userId, status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, requesterId: true, createdAt: true },
+    });
+    const requests = await Promise.all(
+      rows.map(async (row) => ({
+        connectionId: row.id,
+        requestedAt: row.createdAt,
+        user: await this.toFriendSummary(row.requesterId),
+      })),
+    );
+    return { requests };
+  }
+
+  private async findIncomingPendingOrThrow(userId: string, connectionId: string) {
+    const connection = await this.prisma.connection.findUnique({ where: { id: connectionId } });
+    if (!connection || connection.addresseeId !== userId || connection.status !== 'PENDING') {
+      throw new NotFoundException('Friend request not found.');
+    }
+    return connection;
+  }
+
+  private async toFriendSummary(otherUserId: string): Promise<any> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: otherUserId },
+      select: {
+        id: true,
+        lastSeenAt: true,
+        profile: {
+          select: {
+            username: true,
+            displayName: true,
+            avatarMediaId: true,
+            onlineStatusVisibility: true,
+            lastSeenVisibility: true,
+            avatarMedia: { select: { key: true, status: true } },
+          },
+        },
+      },
+    });
+    if (!user) {
+      return { id: otherUserId, username: null, displayName: null, avatarUrl: null, isOnline: false, lastSeenAt: null };
+    }
+
+    const profile = user.profile;
+    let avatarUrl: string | null = null;
+    if (
+      this.storage?.isConfigured() &&
+      profile?.avatarMediaId &&
+      profile.avatarMedia?.status === 'READY'
+    ) {
+      try {
+        avatarUrl = await this.storage.createPresignedGetUrl(profile.avatarMedia.key, 900);
+      } catch {
+        avatarUrl = null;
+      }
+    }
+
+    const hideOnline = !profile || profile.onlineStatusVisibility === 'NOBODY';
+    const hideLastSeen = !profile || profile.lastSeenVisibility === 'NOBODY';
+    return {
+      id: user.id,
+      username: profile?.username ?? null,
+      displayName: profile?.displayName ?? null,
+      avatarUrl,
+      isOnline: hideOnline ? false : this.isOnline(user.lastSeenAt),
+      lastSeenAt: hideLastSeen ? null : user.lastSeenAt,
+    };
   }
 
   private normalizeUsername(username: string): string {

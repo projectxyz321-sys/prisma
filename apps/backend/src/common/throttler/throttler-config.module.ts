@@ -1,7 +1,38 @@
-import { Module } from '@nestjs/common';
+import { ExecutionContext, Injectable, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { Reflector } from '@nestjs/core';
+import {
+  InjectThrottlerOptions,
+  InjectThrottlerStorage,
+  ThrottlerModule,
+  ThrottlerGuard,
+} from '@nestjs/throttler';
+import type {
+  ThrottlerModuleOptions,
+  ThrottlerStorage,
+} from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+
+@Injectable()
+export class WsAwareThrottlerGuard extends ThrottlerGuard {
+  constructor(
+    @InjectThrottlerOptions()
+    options: ThrottlerModuleOptions,
+    @InjectThrottlerStorage()
+    storageService: ThrottlerStorage,
+    reflector: Reflector,
+  ) {
+    super(options, storageService, reflector);
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() === 'ws') {
+      return true;
+    }
+
+    return super.canActivate(context);
+  }
+}
 
 @Module({
   imports: [
@@ -22,7 +53,7 @@ import { APP_GUARD } from '@nestjs/core';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: WsAwareThrottlerGuard,
     },
   ],
   exports: [ThrottlerModule],

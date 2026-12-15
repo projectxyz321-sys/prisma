@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.6.0 - Phase 5: Social Chat (2026-12-15)
+
+- Backend (`ChatsModule`): authenticated one-to-one SOCIAL chats between
+  accepted friends only — idempotent create-or-get per participant pair,
+  recent-activity chat list with latest message + unread counts (per-
+  participant `lastReadAt`/`lastReadMessageId`), cursor-paginated
+  history, and PostgreSQL-persisted messages. Socket.IO gateway
+  (handshake JWT auth before connect, rooms `user:{id}`/`chat:{id}`):
+  `message:send` (ack via `message:ack`, Redis 30/min), `message:new`,
+  `message:status`, `presence:heartbeat`/`presence:snapshot`/
+  `presence:update`. Receipts monotonic `SENT -> DELIVERED -> READ`
+  with `deliveredAt`/`readAt` + `MessageStatusLog`; presence respects
+  Phase 2 privacy gates (Redis mirror `presence:{userId}`, 90s TTL).
+  Sends are idempotent via `clientMessageId`
+  (`@@unique([senderId, clientMessageId])`); media attachments reuse
+  Phase 3 Tigris (sender-owned READY image/video, presigned GETs only
+  after participant checks). Friends endpoints added as the chat-entry
+  prerequisite (`/users/friends/*`). Migration
+  `20261215090000_phase5_chats` additive (verified backup first; data
+  preserved). Fix: global `ThrottlerGuard` crashed on WebSocket
+  contexts (`reading 'header'`) — replaced with a WS-aware subclass;
+  REST throttling unchanged and socket sends keep Redis limiting.
+- Mobile: Chats tab native stack (`ChatList` / `ChatDetail` / `NewChat`,
+  five tabs preserved) — paginated conversation list with unread badges,
+  previews, online dots and live presence; friends + incoming-requests
+  screen with search-by-username friend requests; realtime chat screen
+  with optimistic bubbles, socket-first send + REST fallback on the
+  same `clientMessageId`, reconnect resync preserving unsynced locals,
+  dedup by server id/`clientMessageId`, Sending/Sent/Delivered/Read
+  receipts, and photo/video attach via the Phase 3 uploader (progress,
+  failure retry, inline `expo-video` playback with tap-to-play/pause).
+  Attach flows now catch picker rejections (e.g. Android metadata
+  extraction failure on corrupt videos) and surface an error strip
+  instead of an unhandled rejection.
+- Verification: backend `tsc` clean, suite **146 passed / 1 skipped**
+  (new chats service/gateway + friends tests); mobile `tsc` clean;
+  Android export OK. Live two-user REST + Socket.IO harness (32 checks
+  + post-restart persistence pass) and Android-emulator E2E with a
+  scripted peer: bidirectional realtime text, photo and video attach
+  (peer receives presigned media URL, marks READ), presence
+  `Online -> Last seen now` on disconnect, and history/receipts/
+  last-seen intact after Expo Go force-stop + OTP relogin. Seeded
+  test users/chats/messages/media rows and Tigris objects removed
+  afterwards; primary account data untouched. No later phase started.
+
 ## v0.5.0 - Phase 4: Home Feed & Guest Browsing (2026-12-15)
 
 - Backend (`PostsModule`): personalized newest-first Home Feed with

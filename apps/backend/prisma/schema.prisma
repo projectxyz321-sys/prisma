@@ -134,6 +134,7 @@ model Media {
   owner            User            @relation("UserMedia", fields: [ownerId], references: [id], onDelete: Cascade)
   profileAvatar    Profile?        @relation("ProfileAvatarMedia")
   postItems        PostMedia[]     @relation("MediaPostItems")
+  messages         Message[]       @relation("MessageMedia")
 
   @@index([ownerId, status, createdAt])
 }
@@ -276,6 +277,9 @@ model ChatParticipant {
   leftAt    DateTime?
   isMuted   Boolean  @default(false)
   isBlocked Boolean  @default(false)
+  // Phase 5: last-read marker for per-participant unread counts.
+  lastReadAt        DateTime?
+  lastReadMessageId String?
 
   chat  Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
   user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -287,18 +291,31 @@ model Message {
   id          String   @id @default(uuid())
   chatId      String
   senderId    String
-  content     String
+  // Phase 5: content is nullable because a message may carry only media.
+  content     String?
   mediaUrl    String?
   mediaType   String?
+  // Phase 5: durable attachment link to the Phase 3 Media pipeline.
+  mediaId     String?  @unique
+  // Phase 5: client-generated idempotency key; unique per sender so socket
+  // retries/reconnects can never create duplicates.
+  clientMessageId String?
   status      MessageStatus @default(SENT)
+  // Phase 5: first DELIVERED / READ transition timestamps (09:41 style UI).
+  deliveredAt DateTime?
+  readAt      DateTime?
   replyToId   String?
   createdAt   DateTime @default(now())
 
   chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
   sender    User     @relation("UserMessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  media     Media?   @relation("MessageMedia", fields: [mediaId], references: [id], onDelete: SetNull)
   replyTo   Message? @relation("MessageReplies", fields: [replyToId], references: [id])
   statuses    MessageStatusLog[] @relation("MessageStatusLogs")
   replies     Message[] @relation("MessageReplies")
+
+  @@unique([senderId, clientMessageId])
+  @@index([chatId, createdAt])
 }
 
 enum MessageStatus {
