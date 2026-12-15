@@ -320,4 +320,50 @@ Following the dependency structure from the project instructions:
   provisioned in the DB; no role-management admin API yet. Guardian AI
   remains Phase 9; public random chat not introduced.
 
-**Awaiting owner approval for Phase 6. No later phase has been started.**
+**Phase 7 - Find People Discovery: IMPLEMENTED + LIVE-VERIFIED**
+
+- Backend: explainable rule-based discovery in the users module —
+  `GET /users/recommendations` (shared interests + mutual friends,
+  seeded reshuffle on refresh, optional interest filter) and
+  `GET /users/search` (username/display-name search), both returning
+  person cards with human reasons and relationship state; no match
+  scores/percentages are exposed and no external AI is used. Privacy
+  enforced server-side: recommendations are PUBLIC-only, search adds
+  FRIENDS visibility with limited (signal-free) cards for
+  non-friends, PRIVATE profiles never appear, and self / friends /
+  blocked pairs / banned-suspended-inactive / non-discoverable
+  profiles are excluded. New `Profile.isDiscoverable` opt-out
+  (default `true`) rides the existing privacy settings. Friend
+  lifecycle completed: outgoing-request list and requester-only
+  cancel (row deleted; non-pending/non-owner → `404`); sends,
+  re-requests and accepts fire FCM friend-request pushes via
+  `PushService.notifyFriendRequest` (pref-gated, self-skip,
+  token pruning). Migration `20261215140000_phase7_discovery`
+  additive (single column; verified backup first; data preserved).
+- Mobile: Find People tab replaces the placeholder Discover screen —
+  debounced search, viewer's interest chips, recommendation cards
+  with Add Friend / Pending-tap-to-cancel / Accept-Reject / Friends
+  actions, incoming-requests section, cursor pagination,
+  pull-to-refresh with a fresh seed, and loading/error/empty states;
+  cards open the existing public profile. Friend-request push taps
+  route to Find People (pending-tap stash until signed in +
+  navigation ready); "Show me in Find People" switch added to
+  Profile privacy settings.
+- Verification: backend `tsc` clean; suite **245 passed | 1 skipped**
+  (new matching/discovery/push tests); mobile `tsc` clean; Android
+  export OK. Live harness (seeded users incl. PRIVATE /
+  FRIENDS-visibility / non-discoverable / suspended profiles):
+  recommendation reasons, all exclusion rules, search limited cards,
+  interest filter, cursor paging, invalid-cursor/limit `400`s,
+  send/duplicate/cancel/resend/accept/reject lifecycle, block and
+  discoverability-toggle hide/show, accepted-friend private chat
+  still working, friend-request push pruning malformed tokens.
+  Emulator smoke (signed-in session): recommendation cards with
+  reasons, Music interest filter, search limited card for a
+  FRIENDS-visibility user, Add Friend → Pending → cancel →
+  Add Friend, incoming Accept/Reject section, discoverability
+  toggle off/on. No random matching, no Guardian AI (Phase 9), no
+  public random chat; feed/chat/media/notifications/moderation
+  unchanged.
+
+**Awaiting owner approval for Phase 7. No Phase 8 work has been started.**

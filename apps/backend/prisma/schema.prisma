@@ -90,6 +90,10 @@ model Profile {
   isGenderPublic   Boolean @default(false)
   isEmailPublic    Boolean @default(false)
   interests        String[] @default([])
+  // Phase 7: opt-out switch for Find People discovery/search. Existing
+  // profiles default to discoverable; private/blocked/banned/suspended
+  // accounts are excluded regardless of this flag.
+  isDiscoverable          Boolean @default(true)
   profileVisibility       ProfileVisibility @default(PUBLIC)
   friendRequestPermission VisibilityScope   @default(EVERYONE)
   onlineStatusVisibility  VisibilityScope   @default(EVERYONE)

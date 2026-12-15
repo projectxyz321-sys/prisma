@@ -73,7 +73,39 @@ export function flushPendingPushChatTap(): void {
   }
 }
 
+// Phase 7: friend-request taps open Find People (incoming requests live
+// there), following the same stash/flush pattern as chat taps.
+type FriendRequestTapHandler = () => boolean;
+
+let friendRequestTapHandler: FriendRequestTapHandler | null = null;
+let pendingFriendRequestTap = false;
+
+export function registerFriendRequestTapHandler(handler: FriendRequestTapHandler): () => void {
+  friendRequestTapHandler = handler;
+  return () => {
+    if (friendRequestTapHandler === handler) {
+      friendRequestTapHandler = null;
+    }
+  };
+}
+
+export function flushPendingFriendRequestTap(): void {
+  if (!pendingFriendRequestTap) {
+    return;
+  }
+  if (friendRequestTapHandler && friendRequestTapHandler()) {
+    pendingFriendRequestTap = false;
+  }
+}
+
 function handleNotificationTap(remote: RemoteMessage | null | undefined): void {
+  if (remote?.data?.type === 'friend-request') {
+    if (friendRequestTapHandler && friendRequestTapHandler()) {
+      return;
+    }
+    pendingFriendRequestTap = true;
+    return;
+  }
   const chatId = remote?.data?.chatId;
   if (typeof chatId !== 'string' || !chatId) {
     return;
@@ -181,8 +213,12 @@ export function initPushNotifications(): Promise<void> {
 
       // Taps on foreground-presented local notifications.
       Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data as { chatId?: unknown } | undefined;
-        if (typeof data?.chatId === 'string') {
+        const data = response.notification.request.content.data as
+          | { chatId?: unknown; type?: unknown }
+          | undefined;
+        if (data?.type === 'friend-request') {
+          handleNotificationTap({ data: { type: 'friend-request' } } as RemoteMessage);
+        } else if (typeof data?.chatId === 'string') {
           handleNotificationTap({ data: { chatId: data.chatId } } as RemoteMessage);
         }
       });

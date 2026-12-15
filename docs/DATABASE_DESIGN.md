@@ -672,6 +672,8 @@ model NearbyReport {
 - `UserBlock (blockerId, blockedId)` - block pair uniqueness/dedup (`@@unique` Phase 6)
 - `UserBlock.blockedId` - incoming-block lookups (`@@index` Phase 6)
 - `User.suspendedUntil` / `User.restrictedUntil` - active punishment windows enforced by `JwtAuthGuard` (Phase 6)
+- `Profile.isDiscoverable` - Find People opt-out gate for recommendations/search pools (Phase 7)
+- `Profile.interests` - shared-interest matching/filtering for discovery pools (Phase 7; array column, matched via `hasSome`)
 - `MarketplaceListing.status` - approved listings
 - `Subscription.userId` - active subscriptions
 
@@ -715,6 +717,17 @@ model NearbyReport {
   decision (including dismiss/restore) appends an immutable
   `ModerationAction` audit row. Block state is distinct from the legacy
   `Connection.BLOCKED` status; both are honored by chat enforcement.
+- **Phase 7 discovery:** Applied via migration
+  `20261215140000_phase7_discovery` (single additive column:
+  `Profile.isDiscoverable BOOLEAN NOT NULL DEFAULT true`) with
+  `prisma migrate deploy` after a verified backup; existing rows
+  preserved. Discovery reuses `Profile.interests`,
+  `Profile.profileVisibility`, the existing `Connection` model
+  (`@@unique([requesterId, addresseeId])`, statuses
+  `PENDING`/`ACCEPTED`/`REJECTED`/`BLOCKED`), and `UserBlock` — no new
+  tables or enums. Cancelling an outgoing friend request deletes the
+  `Connection` row (rather than flipping it to `REJECTED`) so either
+  side can start a fresh request later.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

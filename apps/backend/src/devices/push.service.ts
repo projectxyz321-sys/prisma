@@ -96,11 +96,6 @@ export class PushService {
         return { ...empty, skipped: 'no-devices' };
       }
 
-      const messaging = this.resolveMessaging();
-      if (!messaging) {
-        return { ...empty, attempted: tokens.length, skipped: 'unconfigured' };
-      }
-
       const title =
         senderProfile?.displayName?.trim() || senderProfile?.username || 'New message';
       const body = this.buildBody({
@@ -109,8 +104,7 @@ export class PushService {
         mediaType: input.mediaType,
       });
 
-      const response = await messaging.sendEachForMulticast({
-        tokens,
+      return await this.sendMulticast(input.recipientId, tokens, {
         notification: { title, body },
         data: {
           type: 'chat-message',
@@ -118,42 +112,125 @@ export class PushService {
           messageId: input.messageId,
           senderId: input.senderId,
         },
-        android: {
-          priority: 'high',
-          notification: { channelId: PUSH_CHANNEL_ID },
-        },
       });
-
-      const invalidTokens: string[] = [];
-      response.responses.forEach((result, index) => {
-        const code = result.error?.code;
-        if (!result.success && code && INVALID_TOKEN_CODES.has(code)) {
-          invalidTokens.push(tokens[index]);
-        }
-      });
-
-      let removed = 0;
-      if (invalidTokens.length > 0) {
-        const deleted = await this.prisma.deviceToken.deleteMany({
-          where: { token: { in: invalidTokens } },
-        });
-        removed = deleted.count;
-        this.logger.log(
-          `Removed ${removed} invalid FCM token(s) for user ${input.recipientId}.`,
-        );
-      }
-
-      return {
-        attempted: tokens.length,
-        sent: response.successCount,
-        removed,
-        skipped: null,
-      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'unknown error';
       this.logger.warn(`Push notification failed: ${message}`);
       return { ...empty, skipped: 'error' };
     }
+  }
+
+  /**
+   * Phase 7: friend-request lifecycle push ("X sent you a friend
+   * request." / "X accepted your friend request."). Same delivery
+   * guarantees as chat pushes: never throws, respects the recipient's
+   * push preference, prunes invalid tokens, carries ids only.
+   */
+  async notifyFriendRequest(input: {
+    recipientId: string;
+    senderId: string;
+    kind: 'request' | 'accepted';
+    connectionId: string;
+  }): Promise<PushSendResult> {
+    const empty: PushSendResult = { attempted: 0, sent: 0, removed: 0, skipped: null };
+    try {
+      if (input.recipientId === input.senderId) {
+        return { ...empty, skipped: 'self' };
+      }
+
+      const [recipientProfile, senderProfile] = await Promise.all([
+        this.prisma.profile.findUnique({
+          where: { userId: input.recipientId },
+          select: { pushNotificationsEnabled: true },
+        }),
+        this.prisma.profile.findUnique({
+          where: { userId: input.senderId },
+          select: { displayName: true, username: true },
+        }),
+      ]);
+
+      if (!recipientProfile || !recipientProfile.pushNotificationsEnabled) {
+        return { ...empty, skipped: 'disabled' };
+      }
+
+      const devices = await this.prisma.deviceToken.findMany({
+        where: { userId: input.recipientId },
+        select: { token: true },
+      });
+      const tokens = devices.map((device) => device.token);
+      if (tokens.length === 0) {
+        return { ...empty, skipped: 'no-devices' };
+      }
+
+      const title =
+        senderProfile?.displayName?.trim() || senderProfile?.username || 'Friend request';
+      const body =
+        input.kind === 'accepted'
+          ? 'accepted your friend request.'
+          : 'sent you a friend request.';
+
+      return await this.sendMulticast(input.recipientId, tokens, {
+        notification: { title, body },
+        data: {
+          type: 'friend-request',
+          kind: input.kind,
+          senderId: input.senderId,
+          connectionId: input.connectionId,
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      this.logger.warn(`Friend-request push notification failed: ${message}`);
+      return { ...empty, skipped: 'error' };
+    }
+  }
+
+  private async sendMulticast(
+    recipientId: string,
+    tokens: string[],
+    message: {
+      notification: { title: string; body: string };
+      data: Record<string, string>;
+    },
+  ): Promise<PushSendResult> {
+    const messaging = this.resolveMessaging();
+    if (!messaging) {
+      return { attempted: tokens.length, sent: 0, removed: 0, skipped: 'unconfigured' };
+    }
+
+    const response = await messaging.sendEachForMulticast({
+      tokens,
+      notification: message.notification,
+      data: message.data,
+      android: {
+        priority: 'high',
+        notification: { channelId: PUSH_CHANNEL_ID },
+      },
+    });
+
+    const invalidTokens: string[] = [];
+    response.responses.forEach((result, index) => {
+      const code = result.error?.code;
+      if (!result.success && code && INVALID_TOKEN_CODES.has(code)) {
+        invalidTokens.push(tokens[index]);
+      }
+    });
+
+    let removed = 0;
+    if (invalidTokens.length > 0) {
+      const deleted = await this.prisma.deviceToken.deleteMany({
+        where: { token: { in: invalidTokens } },
+      });
+      removed = deleted.count;
+      this.logger.log(`Removed ${removed} invalid FCM token(s) for user ${recipientId}.`);
+    }
+
+    return {
+      attempted: tokens.length,
+      sent: response.successCount,
+      removed,
+      skipped: null,
+    };
   }
 
   private buildBody(input: {

@@ -1,5 +1,63 @@
 # Changelog
 
+## v0.8.0 - Phase 7: Find People Discovery (2026-12-15)
+
+- Backend (`UsersModule` discovery + friend-request completion):
+  explainable rule-based matching, no paid/external AI and no
+  exposed match scores/percentages.
+  - Recommendations (`GET /users/recommendations?interest=&seed=&limit=&cursor=`,
+    throttle 30/min): PUBLIC + discoverable profiles only; excludes
+    self, existing friends, blocked pairs (either direction) and
+    inactive/banned/suspended accounts. Candidate pool merges up to
+    300 interest-matching (`hasSome` viewer interests) + 300 recent
+    profiles. Internal rank shared-interests ×10 + mutual friends
+    ×3 plus seeded jitter (refreshed via `seed`); cards carry
+    `sharedInterests`, `mutualFriends`, human `reasons` (e.g. "You
+    both like Programming."), `relationship`
+    (`NONE`/`OUTGOING_PENDING`/`INCOMING_PENDING`/`FRIENDS`) and
+    `connectionId`.
+  - Search (`GET /users/search?q=&interest=&limit=&cursor=`,
+    throttle 30/min): username/display-name contains match over
+    PUBLIC + FRIENDS visibility (discoverable, active). FRIENDS-
+    visibility non-friends get limited cards with empty
+    signals/reasons; PRIVATE never appears. Invalid cursor → `400`.
+  - Friend requests completed: `GET /users/friends/requests/outgoing`
+    and `DELETE /users/friends/requests/outgoing/:connectionId`
+    (requester-only cancel of a `PENDING` request; row deleted so
+    either side can re-request; otherwise `404 Friend request not
+    found.`). Existing send semantics unchanged (pending idempotent,
+    reverse-pending auto-accept, rejected re-request flips
+    direction). New sends/accepts fire
+    `PushService.notifyFriendRequest` (never throws, self-skip,
+    respects `pushNotificationsEnabled`, prunes invalid tokens;
+    data `{type:'friend-request', kind, senderId, connectionId}`).
+  - Privacy: new `Profile.isDiscoverable` (default `true`) on the
+    existing privacy endpoints gates both discovery surfaces.
+  - Migration `20261215140000_phase7_discovery` additive (single
+    column), verified backup first
+    (`backups/chatting_app_pre_phase7_discovery_20261215_231028.dump`),
+    applied with `prisma migrate deploy`; data preserved. Discovery
+    reuses `Profile.interests`, visibility enums, `Connection` and
+    `UserBlock` — no new tables.
+- Mobile: Find People tab (Discover stack: `FindPeople` +
+  `PublicProfile`) with 400ms-debounced search, interest chips from
+  the viewer's profile, person cards (Add Friend / Pending — tap to
+  cancel / Accept-Reject / Friends), incoming-requests section,
+  cursor pagination with pull-to-refresh (fresh seed), and
+  loading/error-retry/empty states; guests see a sign-in prompt.
+  Friend-request push taps route to Find People with a pending-tap
+  stash (`flushPendingFriendRequestTap`) until session + navigation
+  are ready. "Show me in Find People" switch in Profile privacy.
+- Verification: backend `tsc` clean, suite **245 passed | 1 skipped**
+  (new `matching.spec.ts`, `discovery.spec.ts`, push
+  friend-request tests); mobile `tsc` clean; Android export OK.
+  Live harness against seeded PUBLIC/PRIVATE/FRIENDS/non-discoverable/
+  suspended users (reasons, exclusions, limited cards, filters,
+  paging, lifecycle, block + opt-out hide/show, chat regression,
+  token pruning) and emulator smoke (cards, filter, search,
+  send→pending→cancel, incoming reject, discoverability toggle).
+  Seeded test users removed afterwards; no later phase started.
+
 ## v0.7.0 - Phase 6: Moderation Foundation (2026-12-15)
 
 - Backend (`ModerationModule`): reporting + blocking + guarded

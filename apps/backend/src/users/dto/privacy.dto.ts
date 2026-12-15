@@ -28,6 +28,11 @@ export class UpdatePrivacySettingsDto {
   @IsBoolean()
   pushNotificationsEnabled?: boolean;
 
+  @ApiPropertyOptional({ default: true, description: 'Phase 7: appear in Find People discovery and search' })
+  @IsOptional()
+  @IsBoolean()
+  isDiscoverable?: boolean;
+
   @ApiPropertyOptional({ default: false, description: 'Include message text previews in lock-screen notifications' })
   @IsOptional()
   @IsBoolean()

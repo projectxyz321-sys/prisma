@@ -1,9 +1,11 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { UsersService } from './users.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
 import { SendFriendRequestDto } from './dto/friend.dto.js';
+import { RecommendationsQueryDto, SearchPeopleQueryDto } from './dto/discovery.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { Public } from '../auth/decorators/public.decorator.js';
@@ -150,6 +152,47 @@ export class UsersController {
   @ApiOperation({ summary: 'List incoming pending friend requests' })
   async listIncomingFriendRequests(@CurrentUser() user: any) {
     return this.usersService.listIncomingFriendRequests(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('friends/requests/outgoing')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List my outgoing pending friend requests (Phase 7)' })
+  async listOutgoingFriendRequests(@CurrentUser() user: any) {
+    return this.usersService.listOutgoingFriendRequests(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('friends/requests/outgoing/:connectionId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cancel my outgoing pending friend request (Phase 7)' })
+  @ApiResponse({ status: 200, description: 'Request cancelled' })
+  @ApiResponse({ status: 404, description: 'Friend request not found' })
+  async cancelOutgoingFriendRequest(@CurrentUser() user: any, @Param('connectionId') connectionId: string) {
+    return this.usersService.cancelOutgoingFriendRequest(user.sub, connectionId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('recommendations')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Recommended people with explainable reasons (Phase 7)' })
+  @ApiResponse({ status: 200, description: 'Ranked people cards with shared interests, mutual friends and reasons' })
+  async getRecommendations(@CurrentUser() user: any, @Query() query: RecommendationsQueryDto) {
+    return this.usersService.getRecommendations(user.sub, query);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('search')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Search people by username/display name, optionally filtered by interest (Phase 7)' })
+  @ApiResponse({ status: 200, description: 'Matching people cards with relationship state' })
+  async searchPeople(@CurrentUser() user: any, @Query() query: SearchPeopleQueryDto) {
+    return this.usersService.searchPeople(user.sub, query);
   }
 
   @UseGuards(JwtAuthGuard)

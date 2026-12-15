@@ -19,12 +19,15 @@ import LoginScreen from './src/screens/LoginScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import { AuthProvider, useAuth } from './src/store/AuthContext';
 import {
+  flushPendingFriendRequestTap,
   flushPendingPushChatTap,
+  registerFriendRequestTapHandler,
   registerPushTapHandler,
 } from './src/services/pushNotifications';
 
 const Tab = createBottomTabNavigator();
 const HomeStackNavigator = createNativeStackNavigator();
+const DiscoverStackNavigator = createNativeStackNavigator();
 const ChatsStackNavigator = createNativeStackNavigator();
 const ProfileStackNavigator = createNativeStackNavigator();
 
@@ -39,6 +42,15 @@ function HomeStack() {
       <HomeStackNavigator.Screen name="PublicProfile" component={PublicProfileScreen} />
       <HomeStackNavigator.Screen name="Compose" component={CreatePostScreen} />
     </HomeStackNavigator.Navigator>
+  );
+}
+
+function DiscoverStack() {
+  return (
+    <DiscoverStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <DiscoverStackNavigator.Screen name="FindPeople" component={DiscoverScreen} />
+      <DiscoverStackNavigator.Screen name="PublicProfile" component={PublicProfileScreen} />
+    </DiscoverStackNavigator.Navigator>
   );
 }
 
@@ -72,7 +84,7 @@ function MainTabs() {
       }}
     >
       <Tab.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: () => <Text>H</Text> }} />
-      <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: 'Discover', tabBarIcon: () => <Text>D</Text> }} />
+      <Tab.Screen name="Discover" component={DiscoverStack} options={{ title: 'Find People', tabBarIcon: () => <Text>D</Text> }} />
       <Tab.Screen name="Chats" component={ChatsStack} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
       <Tab.Screen name="Communities" component={CommunitiesScreen} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
       <Tab.Screen name="Profile" component={ProfileStack} options={{ title: 'Profile', tabBarIcon: () => <Text>P</Text> }} />
@@ -96,9 +108,22 @@ function RootNavigator() {
     });
   }, []);
 
+  // Phase 7: friend-request taps open Find People where incoming
+  // requests can be accepted or rejected.
+  useEffect(() => {
+    return registerFriendRequestTapHandler(() => {
+      if (!navigationRef.isReady()) {
+        return false;
+      }
+      navigationRef.navigate('Discover', { screen: 'FindPeople' });
+      return true;
+    });
+  }, []);
+
   useEffect(() => {
     if (user) {
       flushPendingPushChatTap();
+      flushPendingFriendRequestTap();
     }
   }, [user]);
 
@@ -114,7 +139,13 @@ function RootNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={flushPendingPushChatTap}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        flushPendingPushChatTap();
+        flushPendingFriendRequestTap();
+      }}
+    >
       <MainTabs />
     </NavigationContainer>
   );

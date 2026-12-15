@@ -355,6 +355,16 @@ function ProfileScreenInner() {
               disabled={saving || !privacy.pushNotificationsEnabled}
             />
           </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Show me in Find People</Text>
+            <Switch
+              value={privacy.isDiscoverable}
+              onValueChange={(isDiscoverable) =>
+                setPrivacy((prev) => (prev ? { ...prev, isDiscoverable } : prev))
+              }
+              disabled={saving}
+            />
+          </View>
           <TouchableOpacity
             style={[styles.button, saving && styles.buttonDisabled]}
             onPress={handleSavePrivacy}

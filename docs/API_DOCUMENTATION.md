@@ -233,6 +233,8 @@ Friends prerequisite (Phase 5):
 | POST | `/users/friends/:connectionId/reject` | Reject incoming request (addressee only) | Yes |
 | GET | `/users/friends` | List accepted friends | Yes |
 | GET | `/users/friends/requests/incoming` | List incoming pending requests | Yes |
+| GET | `/users/friends/requests/outgoing` | List my outgoing pending requests (Phase 7) | Yes |
+| DELETE | `/users/friends/requests/outgoing/:connectionId` | Cancel my outgoing pending request, requester only (`200 {cancelled, connectionId}`; row deleted; anything else `404`) (Phase 7) | Yes |
 
 Socket.IO (default namespace; handshake `auth.token` or
 `Authorization: Bearer`, same JWT rules as REST). Rooms: `user:{id}`,
@@ -325,12 +327,54 @@ requests `403`, refresh/logout/devices exempt); `REMOVE_CONTENT`
 soft-deletes posts/comments and hard-deletes messages. Every action
 writes a `ModerationAction` audit row.
 
-### Matching
+### Find People — Discovery (Phase 7)
+
+Explainable, rule-based people discovery under `/users` (no paid or
+external AI; no match percentage/score is ever exposed). Both
+discovery endpoints are authenticated and throttled 30/min and return
+`{people: PersonCard[], nextCursor}` with opaque offset-cursor
+pagination (`limit` 1–50, default 10; invalid cursor → `400`):
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/matching/recommendations` | Get AI matching recommendations | Yes |
-| GET | `/matching/explain/:userId` | Get explanation for recommendation | Yes |
+| GET | `/users/recommendations?interest=&seed=&limit=&cursor=` | Ranked people cards: shared interests + mutual-friend signals, optional single-interest filter; `seed` reshuffles equal-ranked results on refresh | Yes |
+| GET | `/users/search?q=&interest=&limit=&cursor=` | Search people by username/display name (case-insensitive contains) with optional interest filter | Yes |
+
+Person card: `userId`, `username`, `displayName`, `avatarUrl`
+(presigned only when the avatar media is `READY`), `sharedInterests`
+(case-insensitive overlap with the viewer, viewer's casing),
+`mutualFriends` (count), `reasons` (human explanations such as
+`You both like Programming.` / `You have 1 friend in common.`),
+`relationship` (`NONE`|`OUTGOING_PENDING`|`INCOMING_PENDING`|`FRIENDS`),
+`connectionId`, `createdAt`.
+
+Privacy/eligibility rules (enforced server-side):
+
+- Recommendations only include `PUBLIC`, discoverable profiles;
+  search includes `PUBLIC` and `FRIENDS` visibility. `PRIVATE`
+  profiles never appear in discovery.
+- Excluded everywhere: the viewer, blocked pairs (either direction),
+  inactive/banned/suspended accounts, and non-discoverable profiles
+  (`Profile.isDiscoverable`, default `true`, via
+  `GET`/`PATCH /users/me/privacy`).
+- Recommendations additionally exclude existing friends. Internal
+  ranking is shared-interests ×10 + mutual friends ×3 with a seeded
+  jitter for equal ranks — the numeric score stays server-side.
+- `FRIENDS`-visibility non-friends found via search get limited
+  cards: `sharedInterests: []`, `mutualFriends: 0`, `reasons: []`
+  (no interest/social-graph leakage).
+- Candidate pools are bounded (recommendations merge up to 300
+  interest-matching + 300 recent profiles; search scans up to 200).
+
+Friend-request notifications (Phase 7): newly sent requests (incl.
+re-requests after rejection) and accepts fire an FCM push through
+`PushService.notifyFriendRequest` — fire-and-forget, never throws,
+skips self-sends and recipients with `pushNotificationsEnabled`
+off, prunes invalid tokens. Body: `<name> sent you a friend
+request.` / `<name> accepted your friend request.`; data payload
+`{type: 'friend-request', kind: 'request'|'accepted', senderId,
+connectionId}`. Mobile taps route to Find People (chat taps still
+route to the conversation).
 
 ### Subscriptions
 

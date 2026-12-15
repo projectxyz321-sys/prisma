@@ -164,3 +164,58 @@ describe('PushService.notifyNewChatMessage', () => {
     expect(result.skipped).toBe('error');
   });
 });
+
+describe('PushService.notifyFriendRequest (Phase 7)', () => {
+  const base = { recipientId: 'u2', senderId: 'u1', kind: 'request' as const, connectionId: 'conn-1' };
+
+  it('sends a generic friend-request push with ids-only data', async () => {
+    const messaging = okMessaging();
+    const { service } = makeService({ messaging });
+    const result = await service.notifyFriendRequest(base);
+    expect(result.sent).toBe(2);
+    const message = (messaging.sendEachForMulticast as any).mock.calls[0][0];
+    expect(message.notification).toEqual({ title: 'Alice', body: 'sent you a friend request.' });
+    expect(message.data).toEqual({
+      type: 'friend-request',
+      kind: 'request',
+      senderId: 'u1',
+      connectionId: 'conn-1',
+    });
+  });
+
+  it('uses the accepted body when kind=accepted', async () => {
+    const messaging = okMessaging();
+    const { service } = makeService({ messaging });
+    await service.notifyFriendRequest({ ...base, kind: 'accepted' });
+    const message = (messaging.sendEachForMulticast as any).mock.calls[0][0];
+    expect(message.notification.body).toBe('accepted your friend request.');
+    expect(message.data.kind).toBe('accepted');
+  });
+
+  it('skips when the recipient disabled push notifications', async () => {
+    const messaging = okMessaging();
+    const { service } = makeService({
+      messaging,
+      recipientProfile: { pushNotificationsEnabled: false, showMessagePreview: false },
+    });
+    const result = await service.notifyFriendRequest(base);
+    expect(result.skipped).toBe('disabled');
+    expect(messaging.sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
+  it('never notifies users about their own actions and swallows failures', async () => {
+    const messaging = okMessaging();
+    const { service } = makeService({ messaging });
+    const self = await service.notifyFriendRequest({ ...base, recipientId: 'u1' });
+    expect(self.skipped).toBe('self');
+
+    const failing: any = {
+      sendEachForMulticast: vi.fn(async () => {
+        throw new Error('fcm down');
+      }),
+    };
+    const { service: failingService } = makeService({ messaging: failing });
+    const result = await failingService.notifyFriendRequest(base);
+    expect(result.skipped).toBe('error');
+  });
+});

@@ -47,6 +47,7 @@ export interface PrivacySettings {
   friendRequestPermission: VisibilityScope;
   onlineStatusVisibility: VisibilityScope;
   lastSeenVisibility: VisibilityScope;
+  isDiscoverable: boolean;
   pushNotificationsEnabled: boolean;
   showMessagePreview: boolean;
 }
@@ -282,6 +283,27 @@ export interface IncomingFriendRequest {
   connectionId: string;
   requestedAt: string;
   user: FriendSummary;
+}
+
+// Phase 7: Find People cards with explainable matching signals.
+export type PersonRelationship = 'NONE' | 'OUTGOING_PENDING' | 'INCOMING_PENDING' | 'FRIENDS';
+
+export interface PersonCard {
+  userId: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  sharedInterests: string[];
+  mutualFriends: number;
+  reasons: string[];
+  relationship: PersonRelationship;
+  connectionId: string | null;
+  createdAt: string;
+}
+
+export interface PeopleResponse {
+  people: PersonCard[];
+  nextCursor: string | null;
 }
 
 export interface CreatePostPayload {
@@ -846,5 +868,49 @@ export const api = {
     return request<{ requests: IncomingFriendRequest[] }>('/users/friends/requests/incoming', {
       auth: true,
     });
+  },
+
+  // Phase 7: Find People discovery + outgoing request management.
+  async listOutgoingFriendRequests(): Promise<{ requests: IncomingFriendRequest[] }> {
+    return request<{ requests: IncomingFriendRequest[] }>('/users/friends/requests/outgoing', {
+      auth: true,
+    });
+  },
+
+  async cancelFriendRequest(connectionId: string): Promise<{ cancelled: boolean; connectionId: string }> {
+    return request<{ cancelled: boolean; connectionId: string }>(
+      `/users/friends/requests/outgoing/${encodeURIComponent(connectionId)}`,
+      { method: 'DELETE', auth: true },
+    );
+  },
+
+  async getRecommendations(params: {
+    interest?: string;
+    seed?: string;
+    limit?: number;
+    cursor?: string;
+  } = {}): Promise<PeopleResponse> {
+    const search = new URLSearchParams();
+    if (params.interest) search.set('interest', params.interest);
+    if (params.seed) search.set('seed', params.seed);
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<PeopleResponse>(`/users/recommendations${suffix}`, { auth: true });
+  },
+
+  async searchPeople(params: {
+    q?: string;
+    interest?: string;
+    limit?: number;
+    cursor?: string;
+  } = {}): Promise<PeopleResponse> {
+    const search = new URLSearchParams();
+    if (params.q) search.set('q', params.q);
+    if (params.interest) search.set('interest', params.interest);
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<PeopleResponse>(`/users/search${suffix}`, { auth: true });
   },
 };
