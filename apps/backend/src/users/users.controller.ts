@@ -4,6 +4,7 @@ import { UsersService } from './users.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 
@@ -29,16 +30,15 @@ export class UsersController {
     return this.usersService.checkUsername(dto);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @Get('profile/:username')
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get user profile by username (privacy-aware, authentication required)' })
+  @ApiOperation({ summary: 'Get user profile by username (privacy-aware; guests may view PUBLIC profiles without signing in)' })
   @ApiResponse({ status: 200, description: 'Profile shaped by privacy settings' })
-  @ApiResponse({ status: 401, description: 'Authentication required' })
   @ApiResponse({ status: 404, description: 'Profile not found' })
   async getProfileByUsername(@CurrentUser() user: any, @Param('username') username: string) {
-    return this.usersService.getProfileByUsername(user.sub, username);
+    return this.usersService.getProfileByUsername(user?.sub ?? null, username);
   }
 
   @UseGuards(JwtAuthGuard)

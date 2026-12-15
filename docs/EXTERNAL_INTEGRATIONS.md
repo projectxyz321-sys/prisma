@@ -10,7 +10,7 @@
 | 4 | PostgreSQL | Yes (Docker local) | None | Local Docker | DATABASE_URL | Database |
 | 5 | Redis | Yes (Docker local) | None | Local Docker | REDIS_URL | Cache, queues |
 | 6 | Firebase FCM | Yes (tiered) | Firebase project | Firebase Console > Project Settings | FIREBASE_* | Push notifications |
-| 7 | Cloudflare R2 | Yes (10 GB free) | Cloudflare account | Cloudflare Dashboard > R2 | R2_* | Media storage |
+| 7 | Tigris | Yes | Tigris account | Tigris Console | TIGRIS_* | Media storage |
 | 8 | Brevo | Yes (300 emails/day) | Brevo account | Brevo Dashboard > SMTP & API | BREVO_API_KEY | OTP email |
 | 9 | Sentry | Yes (tiered) | Sentry account | Sentry dashboard | SENTRY_DSN | Error monitoring |
 | 10 | Google Play Console | $25 one-time | Google account | Play Console > Setup > API access | GOOGLE_PLAY_* | Subscriptions, publishing |
@@ -48,12 +48,12 @@ These are safe to expose in the mobile app:
 3. Create an API key
 4. Add `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` to `.env`
 
-### Cloudflare R2
+### Tigris Object Storage
 
-1. Create Cloudflare account
-2. Go to R2 > Manage R2 API Tokens
-3. Create an API token with read/write access
-4. Add R2 credentials to `.env`
+1. Create Tigris account
+2. Create a private bucket for media
+3. Create an access key (Console > project > Access Keys)
+4. Add TIGRIS_* credentials to `.env`
 
 ### Google Play Billing
 
@@ -67,7 +67,7 @@ These are safe to expose in the mobile app:
 
 - **Firebase:** Send a test push notification from backend
 - **Brevo:** Send a test OTP email
-- **R2:** Upload a test image and verify it's accessible
+- **Tigris:** Upload a test image and verify it's accessible
 - **Google Play:** Test purchase verification in sandbox mode
 - **Sentry:** Trigger a test error and verify it appears in dashboard
 

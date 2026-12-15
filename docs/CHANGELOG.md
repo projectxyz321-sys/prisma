@@ -1,5 +1,101 @@
 # Changelog
 
+## v0.5.0 - Phase 4: Home Feed & Guest Browsing (2026-12-15)
+
+- Backend (`PostsModule`): personalized newest-first Home Feed with
+  cursor pagination, post create/edit/delete (visibility
+  PUBLIC/FRIENDS/PRIVATE, ≤2000 chars, ≤10 READY owned images with
+  media/post visibility compatibility), idempotent likes
+  (`@@unique([userId, postId])`), and comments (≤500 chars; delete by
+  comment author or post author). New `OptionalJwtAuthGuard`: guests
+  browse PUBLIC posts/profiles; signed-in viewers also see their own
+  posts and accepted-friends' FRIENDS posts; invisible posts return
+  `404`. Per-route throttles on mutations. Migration
+  `20261215043000_phase4_posts` is purely additive (verified backup +
+  restore check first; data preserved).
+- Mobile: guests land in the five main tabs and browse the public feed;
+  like/comment/compose open the login screen (with "Browse as guest").
+  Home stack (`Feed` → `PostDetail` / `PublicProfile` / `Compose`) with
+  pull-to-refresh, on-scroll pagination, optimistic like/comment updates
+  with rollback, and image posts through the Phase 3 Tigris pipeline.
+- Fixes from emulator E2E: custom headers apply safe-area top insets
+  (previously unreachable under the Android status bar in edge-to-edge
+  Expo Go); the API client refreshes expired access tokens proactively
+  (optional-auth endpoints otherwise silently degrade signed-in users
+  to guest after 15 minutes — verified with a temporary 10s token TTL);
+  post detail refetches on focus so edits show immediately on return.
+- Verification: backend `tsc` clean, suite **122 passed / 1 skipped**
+  (23 new posts tests); mobile `tsc` clean; Android export OK; live API
+  visibility/pagination/permission checks and full Android-emulator E2E
+  (guest browsing, sign-in-gated actions, compose text+image, like/
+  unlike, comment create/delete, edit, delete). No Phase 5 work started.
+
+## v0.4.3 - Web CORS: backend multi-origin allowlist + Tigris bucket rule (2026-12-14)
+
+- Backend (`apps/backend/src/main.ts`): CORS origins now resolved by
+  `getAllowedCorsOrigins()` (`src/common/config/cors-origins.ts`):
+  `CORS_ORIGINS` (comma-separated) takes precedence, legacy
+  `SOCKET_IO_CORS_ORIGIN` is the fallback; outside production the loopback
+  Expo web origins (`localhost`/`127.0.0.1` on 8081/19006) are always
+  allowed. Credentials remain enabled; never `*`. Unit-tested (6 cases).
+- Verified live: preflight to `/media/initiate` reflects the allowed
+  origins and omits `Access-Control-Allow-Origin` for disallowed origins.
+- Expo Web exports cleanly with `expo-file-system` imported (web picker
+  URIs are `blob:` and keep the existing Blob/XHR path; Android native
+  streaming verified end-to-end: image, video, and avatar all `READY`).
+- Tigris bucket CORS is **not yet applied**: presigned PUT/GET preflights
+  return no `Access-Control-Allow-*` headers, so browser-direct web
+  uploads/downloads remain blocked until the bucket owner adds the rule
+  in the Dashboard (bucket Settings → CORS). The app's ReadWrite key
+  receives `AccessDenied` for `PutBucketCors`/`GetBucketCors` and cannot
+  create IAM policies naming the bucket. Exact rule: `docs/DEPLOYMENT.md`.
+
+## v0.4.2 - Mobile upload fix: stream files instead of Blob PUT (2026-12-13)
+
+- Bug: picker uploads failed — reported as "Upload to storage failed.
+  Check your connection and try again." (XHR `onerror`, status 0) on
+  device; backend rows stuck at `PENDING_UPLOAD` (initiate succeeded,
+  PUT never completed/confirmed).
+- Root cause: the mobile flow loaded the picked file via
+  `fetch(uri).blob()` and PUT the JS Blob with `XMLHttpRequest`. For
+  local picker assets (`file://` cache copies) that path is unreliable on
+  Android: reproduced on the emulator with the exact production flow —
+  HTTP-fetched blobs uploaded correctly, but picker-file blobs arrived
+  with corrupted content (correct length, wrong magic bytes → backend
+  confirm rejected with 400), consistent with the on-device PUT failure.
+- Fix (`apps/mobile/src/services/mediaUpload.ts`): `file://` assets now
+  stream from disk via `expo-file-system` `UploadTask`
+  (`PUT`, `BINARY_CONTENT`, signed `Content-Type` header, progress and
+  cancellation preserved; size via `getInfoAsync`). Non-file URIs keep
+  the previous Blob/XHR fallback. Public API (`startMediaUpload`,
+  progress/cancel/retry UX) unchanged; no backend changes.
+- Verified live against Tigris through the real picker on the Android
+  emulator: profile picture (avatar assigned), image, and video uploads
+  all reached `READY` (previously failing JPEG included). Backend suite
+  93 passed / 1 skipped; mobile `tsc` clean; Android export OK.
+
+## v0.4.1 - Storage provider: Cloudflare R2 → Tigris (2026-12-13)
+
+- Replaced Cloudflare R2 with Tigris Object Storage (S3-compatible; the
+  existing AWS SDK presigned-URL architecture is unchanged). R2 was dropped
+  because it requires billing information.
+- `StorageService` now reads `TIGRIS_ACCESS_KEY_ID`,
+  `TIGRIS_SECRET_ACCESS_KEY`, `TIGRIS_BUCKET_NAME`, `TIGRIS_ENDPOINT`
+  (default `https://tigris.dev`), and `TIGRIS_REGION` (default `auto`).
+  `R2_*` env vars are removed — deployed envs must rename them.
+- Preserved: presigned uploads/downloads, size/MIME validation, magic-byte
+  verification, ownership/privacy authorization, soft deletion, upload
+  confirm/failure handling, mobile direct uploads. Opt-in integration flag
+  renamed to `TIGRIS_INTEGRATION_TEST`.
+- Live Tigris round-trip **verified** (2026-12-13): real credentials are
+  configured in the local `.env` (values never printed). The opt-in
+  integration test passed (presigned PUT → HEAD → magic-byte sniff →
+  presigned GET → DELETE → HEAD null), and a full API round-trip passed
+  (initiate → direct PUT → confirm `READY` → presigned GET bytes match →
+  DELETE; post-delete access-url returns `409` with no URL issued).
+  Media endpoints still return `503` when credentials are
+  placeholders/missing. Manual setup: `docs/DEPLOYMENT.md`.
+
 ## v0.4.0 - Phase 3: Media Infrastructure (2026-12-13)
 
 ### Git / security preflight

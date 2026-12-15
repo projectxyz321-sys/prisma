@@ -12,6 +12,9 @@ interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isOnboardingCompleted: boolean;
+  loginRequested: boolean;
+  requestLogin: () => void;
+  dismissLoginRequest: () => void;
   setSession: (response: AuthResponse) => void;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -23,6 +26,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [hasAccessToken, setHasAccessToken] = useState(false);
+  // Guests browse public content in the main tabs. Actions that need an
+  // account (post, like, comment, private tabs) call requestLogin(), which
+  // swaps the root navigator to the login screen until dismissed or signed in.
+  const [loginRequested, setLoginRequested] = useState(false);
+
+  const requestLogin = useCallback(() => setLoginRequested(true), []);
+  const dismissLoginRequest = useCallback(() => setLoginRequested(false), []);
 
   // Tokens live in memory only (no persistent storage dependency yet).
   // The API client notifies us when a refresh rotation replaces them or
@@ -41,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setApiTokens(response.accessToken, response.refreshToken);
     setHasAccessToken(true);
     setUser(response.user);
+    setLoginRequested(false);
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -52,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearApiTokens();
     setHasAccessToken(false);
     setUser(null);
+    setLoginRequested(false);
   }, []);
 
   const logout = useCallback(async () => {
@@ -80,12 +92,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       isAuthenticated: hasAccessToken && !!user,
       isOnboardingCompleted: !!profile?.onboardingCompletedAt,
+      loginRequested,
+      requestLogin,
+      dismissLoginRequest,
       setSession,
       refreshUser,
       logout,
       logoutAll,
     };
-  }, [user, hasAccessToken, setSession, refreshUser, logout, logoutAll]);
+  }, [user, hasAccessToken, loginRequested, requestLogin, dismissLoginRequest, setSession, refreshUser, logout, logoutAll]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

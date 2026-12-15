@@ -1,7 +1,18 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useAuth } from '../store/AuthContext';
+import SignInPrompt from '../components/SignInPrompt';
 
 export default function ChatsScreen() {
+  const { user } = useAuth();
+  if (!user) {
+    return (
+      <SignInPrompt
+        title="Chats"
+        message="Sign in to start chatting. You can keep browsing public posts as a guest."
+      />
+    );
+  }
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Chats</Text>

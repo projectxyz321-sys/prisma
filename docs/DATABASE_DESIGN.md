@@ -3,7 +3,7 @@
 ## Design Principles
 
 - **PostgreSQL** with **Prisma ORM** for type-safe database access
-- **No media stored in database** - images, videos, files go to Cloudflare R2
+- **No media stored in database** - images, videos, files go to Tigris Object Storage
 - **Media metadata stored in PostgreSQL** - URLs, dimensions, mime types, upload info
 - **Relational** for social graph (users, follows, communities, posts, comments)
 - **Audit logging** for all moderation and admin actions
@@ -106,7 +106,7 @@ enum VisibilityScope {
   NOBODY
 }
 
-// Phase 3: Media (objects in private R2; DB tracks metadata + upload state)
+// Phase 3: Media (objects in private Tigris; DB tracks metadata + upload state)
 model Media {
   id               String          @id @default(uuid())
   ownerId          String
@@ -146,25 +146,52 @@ enum MediaVisibility {
   PRIVATE
 }
 
-// Posts and Feed
+// Posts and Feed (Phase 4)
 model Post {
   id          String   @id @default(uuid())
   authorId    String
   communityId String?
   content     String?
-  mediaUrl    String?
-  mediaType   String?    // image, video
-  mediaMetadata Json?
+  mediaUrl    String?    // legacy, unused by Phase 4 (see PostMedia)
+  mediaType   String?    // legacy
+  mediaMetadata Json?    // legacy
+  visibility  PostVisibility @default(PUBLIC)
   likeCount   Int      @default(0)
   commentCount Int     @default(0)
   isTrending  Boolean  @default(false)
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  
-  author      User     @relation(fields: [authorId], references: [id])
+
+  author      User     @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
   community   Community? @relation(fields: [communityId], references: [id])
-  likes       Like[]
-  comments    Comment[]
+  likes       Like[]   @relation("PostLikes")
+  comments    Comment[] @relation("PostComments")
+  mediaItems  PostMedia[] @relation("PostMediaItems")
+
+  @@index([visibility, createdAt])
+  @@index([authorId, createdAt])
+}
+
+enum PostVisibility {
+  PUBLIC
+  FRIENDS
+  PRIVATE
+}
+
+// Phase 4: image attachments linking posts to Phase 3 media rows
+model PostMedia {
+  id        String   @id @default(uuid())
+  postId    String
+  mediaId   String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  post  Post  @relation("PostMediaItems", fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation("MediaPostItems", fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, mediaId])
+  @@index([mediaId])
 }
 
 model Like {
@@ -172,11 +199,12 @@ model Like {
   userId    String
   postId    String
   createdAt DateTime @default(now())
-  
-  user  User @relation(fields: [userId], references: [id])
-  post  Post @relation(fields: [postId], references: [id])
-  
+
+  user  User @relation("UserLikes", fields: [userId], references: [id], onDelete: Cascade)
+  post  Post @relation("PostLikes", fields: [postId], references: [id], onDelete: Cascade)
+
   @@unique([userId, postId])
+  @@index([postId])
 }
 
 model Comment {
@@ -185,12 +213,15 @@ model Comment {
   authorId  String
   content   String
   likeCount Int      @default(0)
+  deletedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
-  post   Post    @relation(fields: [postId], references: [id])
-  author User    @relation(fields: [authorId], references: [id])
-  likes  Like[]
+
+  post   Post    @relation("PostComments", fields: [postId], references: [id], onDelete: Cascade)
+  author User    @relation("UserComments", fields: [authorId], references: [id], onDelete: Cascade)
+  commentLikes CommentLike[] @relation("CommentLikes")
+
+  @@index([postId, createdAt])
 }
 
 // Chats
@@ -480,7 +511,7 @@ model MarketplaceListing {
   price       Decimal  @db.Decimal(10, 2)
   condition   String
   city        String   // City-level only
-  photos      String[] // Array of R2 URLs
+  photos      String[] // Array of Tigris URLs
   status      ListingStatus @default(PENDING_REVIEW)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -604,10 +635,12 @@ model NearbyReport {
 - `User.email` - unique, lookup by email
 - `User.googleId` - unique, Google Sign-in lookup
 - `Profile.username` - unique, public profile lookup
-- `Post.authorId` - feed queries
+- `Post.authorId` - feed queries (`@@index([authorId, createdAt])` Phase 4)
 - `Post.communityId` - community posts
-- `Like.postId` - like counts
-- `Comment.postId` - comment threads
+- `Post.visibility + createdAt` - Phase 4 feed queries (`@@index([visibility, createdAt])`)
+- `PostMedia.postId` unique with `mediaId`, `PostMedia.mediaId` - Phase 4 attachments
+- `Like.postId` - like counts (`@@index([postId])` Phase 4; `@@unique([userId, postId])` keeps likes idempotent)
+- `Comment.postId` - comment threads (`@@index([postId, createdAt])` Phase 4)
 - `ChatParticipant.userId` - user's chats
 - `Message.chatId` - chat history
 - `Connection.requesterId` / `Connection.addresseeId` - connection lookups
@@ -617,6 +650,12 @@ model NearbyReport {
 
 ## Retention Policies
 
+- **Phase 4 posts:** Applied via migration `20261215043000_phase4_posts`
+  (purely additive: `PostVisibility` enum, `Post.visibility`/`deletedAt`,
+  `Comment.deletedAt`, `PostMedia` table, feed/like/comment indexes) with
+  `prisma migrate deploy` after a verified backup; existing rows preserved.
+  Post/comment deletion is soft (`deletedAt`); `likeCount`/`commentCount`
+  are denormalized counters kept in sync by the posts service.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

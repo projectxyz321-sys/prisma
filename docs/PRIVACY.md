@@ -75,7 +75,7 @@
 | Service | Data Shared | Purpose |
 |---------|------------|---------|
 | Firebase (FCM) | Device token | Push notifications |
-| Cloudflare R2 | Media files | Image/video storage |
+| Tigris Object Storage | Media files | Image/video storage |
 | Brevo | Email address | OTP delivery |
 | Google Play | Purchase token | Subscription verification |
 

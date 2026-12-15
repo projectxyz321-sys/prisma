@@ -7,6 +7,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { MediaModule } from './media/media.module.js';
+import { PostsModule } from './posts/posts.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { MediaModule } from './media/media.module.js';
     AuthModule,
     UsersModule,
     MediaModule,
+    PostsModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

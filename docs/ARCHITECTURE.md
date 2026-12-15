@@ -45,8 +45,8 @@
           ┌───────────────────┼───────────────────┐
           ▼                   ▼                   ▼
     ┌───────────┐       ┌───────────┐       ┌───────────┐
-    │ PostgreSQL│       │    Redis  │       │ Cloudflare│
-    │  (Prisma) │       │ (BullMQ)  │       │    R2     │
+    │ PostgreSQL│       │    Redis  │       │   Tigris  │
+    │  (Prisma) │       │ (BullMQ)  │       │  Storage  │
     └───────────┘       └───────────┘       └───────────┘
                               │
                               ▼
@@ -70,17 +70,17 @@
 3. Backend reads/writes PostgreSQL via Prisma ORM
 4. Backend publishes events to Redis (BullMQ queues)
 5. Socket.IO handles real-time chat via WebSocket connections
-6. Media uploads go directly to Cloudflare R2 via presigned URLs
+6. Media uploads go directly to Tigris Object Storage via presigned URLs
 7. Guardian AI worker processes moderation queue from Redis
 8. Firebase Admin SDK sends push notifications
 
 ## Security Boundaries
 
-- **All secrets server-side:** Firebase service account, R2 keys, Brevo API key, Google Play service account, JWT secrets
+- **All secrets server-side:** Firebase service account, Tigris keys, Brevo API key, Google Play service account, JWT secrets
 - **Mobile app only has:** Firebase client config (safe to expose), public API keys
 - **No end-to-end encryption:** Server can read messages for moderation (transparent disclosure)
 - **TLS in transit:** All API and Socket.IO traffic over HTTPS/WSS
-- **Encryption at rest:** PostgreSQL and R2 encryption enabled by providers
+- **Encryption at rest:** PostgreSQL and Tigris encryption enabled by providers
 
 ## Module Boundaries
 
@@ -105,5 +105,5 @@ Each NestJS module owns its domain logic:
 - **REST API:** Standard CRUD operations (HTTPS)
 - **Socket.IO:** Real-time chat, typing indicators, delivery status
 - **Firebase FCM:** Push notifications to Android devices
-- **Presigned URLs:** Direct client-to-R2 media uploads
+- **Presigned URLs:** Direct client-to-Tigris media uploads
 - **Redis BullMQ:** Background job processing (media validation, moderation, emails)

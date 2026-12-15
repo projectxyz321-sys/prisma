@@ -1,11 +1,12 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
+import { getAllowedCorsOrigins } from './common/config/cors-origins.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableCors({
-    origin: process.env.SOCKET_IO_CORS_ORIGIN ?? 'http://localhost:8081',
+    origin: getAllowedCorsOrigins(),
     credentials: true,
   });
   app.useGlobalPipes(

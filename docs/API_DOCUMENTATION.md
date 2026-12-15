@@ -91,9 +91,9 @@ requires an existing profile (404 otherwise).
 
 ### Media (Phase 3)
 
-Media objects live in a **private** Cloudflare R2 bucket and are only ever
+Media objects live in a **private** Tigris bucket and are only ever
 reached through short-lived presigned URLs minted by the backend after an
-authorization check. The mobile app never sees R2 credentials.
+authorization check. The mobile app never sees Tigris credentials.
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
@@ -122,7 +122,7 @@ Upload flow:
 1. `POST /media/initiate` with `{ category, mimeType, sizeBytes, fileName?, visibility?, setAsAvatar? }`
    returns `{ mediaId, key, uploadUrl, expiresInSeconds, requiredHeaders }`.
    `setAsAvatar` is only valid for `PROFILE_PICTURE`.
-2. The client `PUT`s the file directly to R2 at `uploadUrl`, sending the
+2. The client `PUT`s the file directly to Tigris at `uploadUrl`, sending the
    exact signed `Content-Type` header from `requiredHeaders`, within
    15 minutes. The backend never proxies file bytes.
 3. `POST /media/:id/confirm` — the backend verifies the actual object in
@@ -133,7 +133,7 @@ Upload flow:
    `READY`; a confirmed profile picture with `setAsAvatar` also sets
    `Profile.avatarUrl` to the object key and `Profile.avatarMediaId`.
 
-If R2 env vars are placeholders/missing, initiate/confirm/access return
+If Tigris env vars are placeholders/missing, initiate/confirm/access return
 `503` ("Media storage is not configured") and nothing is uploaded.
 
 #### Access rules (`GET /media/:id/access-url`)
@@ -152,7 +152,7 @@ If R2 env vars are placeholders/missing, initiate/confirm/access return
 
 #### Deletion and orphan handling
 
-`DELETE /media/:id` (owner) deletes the R2 object, clears profile avatar
+`DELETE /media/:id` (owner) deletes the Tigris object, clears profile avatar
 references if this media was the avatar, and soft-deletes the row
 (`status=DELETED`). Objects rejected at confirm are deleted immediately.
 Abandoned `PENDING_UPLOAD` rows older than 24h (and their objects) are
@@ -168,16 +168,35 @@ the private object **key**, not a URL — resolve it via
 `http(s)` avatar URLs from before Phase 3 are returned unchanged and can
 be displayed directly.
 
-### Posts
+### Posts (Phase 4)
+
+Feed, posts, likes, and comments. Reads use optional auth: guests see
+PUBLIC, non-deleted posts only; a valid token additionally sees the
+viewer's own posts (any visibility) and FRIENDS posts from accepted
+friends. Missing, deleted, or non-visible posts return `404` (existence
+is never leaked). Feed and comment lists are cursor-paginated by ID
+(newest-first for the feed, oldest-first for comments; invalid cursor →
+`400`). Post content max 2000 chars, comments max 500, max 10 media per
+post. Attached media must be `READY` images owned by the author and
+visibility-compatible (PUBLIC media on any post; FRIENDS media never on a
+PUBLIC post; PRIVATE media only on a PRIVATE post).
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/posts` | Get feed posts | No |
-| POST | `/posts` | Create post | Yes |
-| GET | `/posts/:id` | Get post details | No |
-| POST | `/posts/:id/like` | Like/unlike post | Yes |
-| POST | `/posts/:id/comments` | Comment on post | Yes |
-| GET | `/posts/:id/comments` | Get comments | No |
+| GET | `/posts/feed` | Home feed, newest first (`?cursor=&limit=`) | Optional |
+| GET | `/posts/:id` | Get one visible post | Optional |
+| POST | `/posts` | Create post (`201`; 30/min) | Yes |
+| PATCH | `/posts/:id` | Edit own post (30/min) | Yes |
+| DELETE | `/posts/:id` | Soft-delete own post (30/min) | Yes |
+| POST | `/posts/:id/like` | Like post, idempotent (120/min) | Yes |
+| DELETE | `/posts/:id/like` | Unlike post, idempotent (120/min) | Yes |
+| GET | `/posts/:id/comments` | List comments (`?cursor=&limit=`) | Optional |
+| POST | `/posts/:id/comments` | Add comment (`201`; 60/min) | Yes |
+| DELETE | `/posts/:id/comments/:commentId` | Delete comment (comment or post author; 60/min) | Yes |
+
+`GET /users/profile/:username` also accepts optional auth in Phase 4:
+guests can view PUBLIC profiles; email/presence fields stay gated, and
+the avatar is returned as a short-lived presigned URL on full views.
 
 ### Chats
 
@@ -242,7 +261,7 @@ Events: `send_message`, `receive_message`, `typing`, `delivery_receipt`, `read_r
 ## Media Upload Flow
 
 See **Media (Phase 3)** above. In short: backend-authorize (`POST /media/initiate`,
-presigned PUT, 15 min) → client uploads bytes directly to the private R2
+  presigned PUT, 15 min) → client uploads bytes directly to the private Tigris
 bucket → backend verifies the stored object (`POST /media/:id/confirm`:
 existence, size, content type, magic bytes) → access only via
 authorization-checked presigned GET URLs (`GET /media/:id/access-url`, 15 min).

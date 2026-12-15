@@ -10,7 +10,7 @@
 | PostgreSQL + Prisma | Relational database for social graph, type-safe ORM |
 | Redis + BullMQ | Caching and background job queues |
 | Socket.IO | Real-time chat with rooms and reliability features |
-| Cloudflare R2 | S3-compatible, no egress fees, generous free tier |
+| Tigris Object Storage | S3-compatible; replaced Cloudflare R2, which requires billing information |
 | Brevo | Transactional email for OTP, free tier available |
 | Self-hosted Guardian AI | No API costs, CPU inference sufficient initially |
 | Google Play Billing | Official Android subscription billing |

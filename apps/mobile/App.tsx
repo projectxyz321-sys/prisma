@@ -1,8 +1,13 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import HomeScreen from './src/screens/HomeScreen';
+import PostDetailScreen from './src/screens/PostDetailScreen';
+import PublicProfileScreen from './src/screens/PublicProfileScreen';
+import CreatePostScreen from './src/screens/CreatePostScreen';
 import DiscoverScreen from './src/screens/DiscoverScreen';
 import ChatsScreen from './src/screens/ChatsScreen';
 import CommunitiesScreen from './src/screens/CommunitiesScreen';
@@ -12,6 +17,18 @@ import OnboardingScreen from './src/screens/OnboardingScreen';
 import { AuthProvider, useAuth } from './src/store/AuthContext';
 
 const Tab = createBottomTabNavigator();
+const HomeStackNavigator = createNativeStackNavigator();
+
+function HomeStack() {
+  return (
+    <HomeStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <HomeStackNavigator.Screen name="Feed" component={HomeScreen} />
+      <HomeStackNavigator.Screen name="PostDetail" component={PostDetailScreen} />
+      <HomeStackNavigator.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <HomeStackNavigator.Screen name="Compose" component={CreatePostScreen} />
+    </HomeStackNavigator.Navigator>
+  );
+}
 
 function MainTabs() {
   return (
@@ -23,7 +40,7 @@ function MainTabs() {
         headerShown: false,
       }}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Home', tabBarIcon: () => <Text>H</Text> }} />
+      <Tab.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: () => <Text>H</Text> }} />
       <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: 'Discover', tabBarIcon: () => <Text>D</Text> }} />
       <Tab.Screen name="Chats" component={ChatsScreen} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
       <Tab.Screen name="Communities" component={CommunitiesScreen} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
@@ -33,14 +50,17 @@ function MainTabs() {
 }
 
 function RootNavigator() {
-  const { isAuthenticated, isOnboardingCompleted } = useAuth();
+  const { user, isOnboardingCompleted, loginRequested, dismissLoginRequest } = useAuth();
 
-  if (!isAuthenticated) {
-    return <LoginScreen />;
+  // Signed-in users who have not finished onboarding keep the Phase 2 gate.
+  if (user && !isOnboardingCompleted) {
+    return <OnboardingScreen />;
   }
 
-  if (!isOnboardingCompleted) {
-    return <OnboardingScreen />;
+  // Guests land directly in the main tabs (public feed). Screens that need
+  // an account (compose, like, comment, private tabs) request login here.
+  if (!user && loginRequested) {
+    return <LoginScreen onCancel={dismissLoginRequest} />;
   }
 
   return (
@@ -52,8 +72,10 @@ function RootNavigator() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <RootNavigator />
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

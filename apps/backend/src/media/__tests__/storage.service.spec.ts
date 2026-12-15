@@ -30,14 +30,14 @@ function makeConfig(values: Record<string, string | undefined>) {
 }
 
 const configuredValues: Record<string, string> = {
-  R2_ACCOUNT_ID: 'account123',
-  R2_ENDPOINT: 'https://account123.r2.cloudflarestorage.com',
-  R2_ACCESS_KEY_ID: 'test-access-key-id',
-  R2_SECRET_ACCESS_KEY: 'test-secret-access-key',
-  R2_BUCKET_NAME: 'media-bucket',
+  TIGRIS_ENDPOINT: 'https://tigris.dev',
+  TIGRIS_REGION: 'auto',
+  TIGRIS_ACCESS_KEY_ID: 'test-access-key-id',
+  TIGRIS_SECRET_ACCESS_KEY: 'test-secret-access-key',
+  TIGRIS_BUCKET_NAME: 'media-bucket',
 };
 
-describe('StorageService (Cloudflare R2 via S3 API)', () => {
+describe('StorageService (Tigris via S3 API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -45,10 +45,10 @@ describe('StorageService (Cloudflare R2 via S3 API)', () => {
   it('is not configured when credentials are placeholders', () => {
     const service = new StorageService(
       makeConfig({
-        R2_ENDPOINT: 'https://your-account-id.r2.cloudflarestorage.com',
-        R2_ACCESS_KEY_ID: 'your-r2-access-key',
-        R2_SECRET_ACCESS_KEY: 'your-r2-secret-key',
-        R2_BUCKET_NAME: 'chatting-app-media',
+        TIGRIS_ENDPOINT: 'https://tigris.dev',
+        TIGRIS_ACCESS_KEY_ID: 'your-tigris-access-key',
+        TIGRIS_SECRET_ACCESS_KEY: 'your-tigris-secret-key',
+        TIGRIS_BUCKET_NAME: 'chatting-app-media',
       }),
     );
 
@@ -61,12 +61,13 @@ describe('StorageService (Cloudflare R2 via S3 API)', () => {
     expect(service.isConfigured()).toBe(true);
   });
 
-  it('derives the endpoint from R2_ACCOUNT_ID when R2_ENDPOINT is a placeholder', async () => {
+  it('defaults endpoint to https://tigris.dev and region to auto when unset or placeholders', async () => {
     mocks.getSignedUrl.mockResolvedValue('https://signed.example/put');
     const service = new StorageService(
       makeConfig({
         ...configuredValues,
-        R2_ENDPOINT: 'https://your-account-id.r2.cloudflarestorage.com',
+        TIGRIS_ENDPOINT: 'https://your-tigris-endpoint',
+        TIGRIS_REGION: 'your-region',
       }),
     );
 
@@ -74,8 +75,26 @@ describe('StorageService (Cloudflare R2 via S3 API)', () => {
 
     const clientCtor = (await import('@aws-sdk/client-s3')).S3Client as any;
     const clientConfig = clientCtor.mock.calls.at(-1)[0];
-    expect(clientConfig.endpoint).toBe('https://account123.r2.cloudflarestorage.com');
+    expect(clientConfig.endpoint).toBe('https://tigris.dev');
     expect(clientConfig.region).toBe('auto');
+  });
+
+  it('uses TIGRIS_ENDPOINT and TIGRIS_REGION when configured', async () => {
+    mocks.getSignedUrl.mockResolvedValue('https://signed.example/put');
+    const service = new StorageService(
+      makeConfig({
+        ...configuredValues,
+        TIGRIS_ENDPOINT: 'https://custom.tigris.dev/',
+        TIGRIS_REGION: 'custom-region',
+      }),
+    );
+
+    await service.createPresignedPutUrl('users/u1/image/a.jpg', 'image/jpeg', 900);
+
+    const clientCtor = (await import('@aws-sdk/client-s3')).S3Client as any;
+    const clientConfig = clientCtor.mock.calls.at(-1)[0];
+    expect(clientConfig.endpoint).toBe('https://custom.tigris.dev');
+    expect(clientConfig.region).toBe('custom-region');
   });
 
   it('creates a presigned PUT URL bound to bucket, key and content type', async () => {

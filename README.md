@@ -13,7 +13,7 @@ Android-first social networking platform combining traditional social networking
 | Cache/Queue | Redis + BullMQ |
 | Real-time | Socket.IO |
 | Push Notifications | Firebase Cloud Messaging (Admin SDK) |
-| Media Storage | Cloudflare R2 |
+| Media Storage | Tigris Object Storage |
 | Email | Brevo (transactional OTP emails) |
 | AI Moderation | Self-hosted open-source models (CPU) |
 | Payments | Google Play Billing (Android subscriptions) |

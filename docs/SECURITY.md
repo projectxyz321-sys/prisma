@@ -2,9 +2,9 @@
 
 ## Security Principles
 
-1. **No secrets in the mobile app** - All sensitive credentials (Firebase service account, R2 keys, Brevo API key, Google Play service account, JWT secrets) remain server-side only
+1. **No secrets in the mobile app** - All sensitive credentials (Firebase service account, Tigris keys, Brevo API key, Google Play service account, JWT secrets) remain server-side only
 2. **TLS in transit** - All API and Socket.IO traffic over HTTPS/WSS
-3. **Encryption at rest** - PostgreSQL and Cloudflare R2 encryption enabled by providers
+3. **Encryption at rest** - PostgreSQL and Tigris encryption enabled by providers
 4. **No end-to-end encryption claims** - Server can read messages for moderation; this is transparently disclosed to users
 5. **No hidden administrative access** - Administrators only access evidence through the reporting and moderation process
 6. **Role-based access control** - Architect, Admin, Guardian, Elite roles with community-scoped permissions

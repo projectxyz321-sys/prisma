@@ -95,6 +95,68 @@ export interface MediaAccessUrlResponse {
   mediaId: string;
 }
 
+export type PostVisibility = 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
+
+export interface PostAuthor {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface PostMediaItem {
+  id: string;
+  mediaId: string;
+  mimeType: string;
+  url: string | null;
+}
+
+export interface PostRecord {
+  id: string;
+  content: string | null;
+  visibility: PostVisibility;
+  createdAt: string;
+  updatedAt: string;
+  author: PostAuthor;
+  media: PostMediaItem[];
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
+  isOwnPost: boolean;
+}
+
+export interface CommentRecord {
+  id: string;
+  postId: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  author: PostAuthor;
+  isOwnComment: boolean;
+}
+
+export interface FeedResponse {
+  posts: PostRecord[];
+  nextCursor: string | null;
+}
+
+export interface CommentsResponse {
+  comments: CommentRecord[];
+  nextCursor: string | null;
+}
+
+export interface LikeResponse {
+  postId: string;
+  liked: boolean;
+  likeCount: number;
+}
+
+export interface CreatePostPayload {
+  content?: string;
+  visibility?: PostVisibility;
+  mediaIds?: string[];
+}
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
@@ -228,7 +290,36 @@ async function refreshTokensOnce(): Promise<boolean> {
   }
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshTokensShared(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshTokensOnce().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+function isAccessTokenExpired(token: string): boolean {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return false;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + 30_000;
+  } catch {
+    return false;
+  }
+}
+
 async function request<T>(path: string, options: RequestOptions = {}, isRetry = false): Promise<T> {
+  // Optional-auth endpoints degrade to guest on expired tokens instead of
+  // returning 401, so refresh proactively when the access token has expired.
+  if (options.auth && accessToken && isAccessTokenExpired(accessToken)) {
+    await refreshTokensShared();
+  }
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (options.auth && accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
@@ -248,7 +339,7 @@ async function request<T>(path: string, options: RequestOptions = {}, isRetry = 
   const data = await parseBody(response);
 
   if (response.status === 401 && options.auth && !isRetry && refreshToken) {
-    const refreshed = await refreshTokensOnce();
+    const refreshed = await refreshTokensShared();
     if (refreshed) {
       return request<T>(path, options, true);
     }
@@ -399,5 +490,72 @@ export const api = {
       auth: true,
       body: payload,
     });
+  },
+
+  async getFeed(cursor?: string, limit = 20): Promise<FeedResponse> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set('cursor', cursor);
+    return request<FeedResponse>(`/posts/feed?${params.toString()}`, { auth: true });
+  },
+
+  async getPost(postId: string): Promise<PostRecord> {
+    return request<PostRecord>(`/posts/${encodeURIComponent(postId)}`, { auth: true });
+  },
+
+  async createPost(payload: CreatePostPayload): Promise<PostRecord> {
+    return request<PostRecord>('/posts', { method: 'POST', auth: true, body: payload });
+  },
+
+  async updatePost(postId: string, payload: CreatePostPayload): Promise<PostRecord> {
+    return request<PostRecord>(`/posts/${encodeURIComponent(postId)}`, {
+      method: 'PATCH',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async deletePost(postId: string): Promise<{ deleted: boolean; postId: string }> {
+    return request<{ deleted: boolean; postId: string }>(`/posts/${encodeURIComponent(postId)}`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  async likePost(postId: string): Promise<LikeResponse> {
+    return request<LikeResponse>(`/posts/${encodeURIComponent(postId)}/like`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async unlikePost(postId: string): Promise<LikeResponse> {
+    return request<LikeResponse>(`/posts/${encodeURIComponent(postId)}/like`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  async listComments(postId: string, cursor?: string, limit = 20): Promise<CommentsResponse> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set('cursor', cursor);
+    return request<CommentsResponse>(
+      `/posts/${encodeURIComponent(postId)}/comments?${params.toString()}`,
+      { auth: true },
+    );
+  },
+
+  async createComment(postId: string, content: string): Promise<CommentRecord> {
+    return request<CommentRecord>(`/posts/${encodeURIComponent(postId)}/comments`, {
+      method: 'POST',
+      auth: true,
+      body: { content },
+    });
+  },
+
+  async deleteComment(postId: string, commentId: string): Promise<{ deleted: boolean; commentId: string }> {
+    return request<{ deleted: boolean; commentId: string }>(
+      `/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: 'DELETE', auth: true },
+    );
   },
 };

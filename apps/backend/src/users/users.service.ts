@@ -1,5 +1,6 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service.js';
+import { StorageService } from '../media/storage.service.js';
 import { CreateProfileDto, UpdateProfileDto, CheckUsernameDto } from './dto/profile.dto.js';
 import { UpdatePrivacySettingsDto, CompleteOnboardingDto } from './dto/privacy.dto.js';
 
@@ -23,7 +24,10 @@ const PRIVACY_SELECT = {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly storage?: StorageService,
+  ) {}
 
   async healthCheck(): Promise<string> {
     return 'users service healthy';
@@ -46,16 +50,19 @@ export class UsersService {
    *   connection; everyone else receives a limited card.
    * - PRIVATE profiles are fully visible only to the owner; others receive
    *   the limited card.
+   * - Anonymous guests (viewerId null) may view PUBLIC profiles only, and
+   *   never receive email, online status, or last-seen.
    * Field-level flags (isLocationPublic / isGenderPublic / isEmailPublic)
    * additionally gate location, gender and email even on full views.
    * Online status / last-seen are only exposed when the profile is fully
    * visible to the viewer AND the corresponding visibility scope allows it
    * (EVERYONE, or FRIENDS with an accepted connection; owner always).
    */
-  async getProfileByUsername(viewerId: string, username: string) {
+  async getProfileByUsername(viewerId: string | null, username: string) {
     const profile = await this.prisma.profile.findUnique({
       where: { username: this.normalizeUsername(username) },
       include: {
+        avatarMedia: { select: { key: true, status: true } },
         user: {
           select: {
             id: true,
@@ -73,7 +80,7 @@ export class UsersService {
     const isOwner = viewerId === ownerId;
 
     let isFriend = false;
-    if (!isOwner) {
+    if (!isOwner && viewerId) {
       const connection = await this.prisma.connection.findFirst({
         where: {
           status: 'ACCEPTED',
@@ -112,12 +119,31 @@ export class UsersService {
       result.bio = profile.bio;
       result.interests = profile.interests;
       result.membership = profile.membership;
+      // Issue a short-lived presigned avatar URL for full views (including
+      // guest views of PUBLIC profiles) so clients need no extra round-trip
+      // and guests, who cannot call the authenticated media endpoints, can
+      // still see public avatars. Limited cards never receive a signed URL.
+      if (
+        this.storage?.isConfigured() &&
+        profile.avatarMediaId &&
+        profile.avatarMedia?.status === 'READY'
+      ) {
+        try {
+          result.avatarUrl = await this.storage.createPresignedGetUrl(
+            profile.avatarMedia.key,
+            900,
+          );
+        } catch {
+          // Fall back to the legacy avatarUrl value already in the result.
+        }
+      }
       if (profile.isLocationPublic) result.location = profile.location;
       if (profile.isGenderPublic) result.gender = profile.gender;
-      if (profile.isEmailPublic) result.email = profile.user.email;
+      if (profile.isEmailPublic && viewerId) result.email = profile.user.email;
 
       const scopeAllows = (scope: string) =>
-        isOwner || scope === 'EVERYONE' || (scope === 'FRIENDS' && isFriend);
+        isOwner ||
+        (viewerId !== null && (scope === 'EVERYONE' || (scope === 'FRIENDS' && isFriend)));
 
       if (scopeAllows(profile.onlineStatusVisibility)) {
         result.isOnline = this.isOnline(profile.user.lastSeenAt);

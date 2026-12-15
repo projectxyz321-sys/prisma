@@ -115,7 +115,7 @@ enum VisibilityScope {
   NOBODY
 }
 
-// Phase 3: Media infrastructure (objects live in a private Cloudflare R2
+// Phase 3: Media infrastructure (objects live in a private Tigris
 // bucket; this table only tracks metadata and upload state)
 model Media {
   id               String          @id @default(uuid())
@@ -133,6 +133,7 @@ model Media {
   updatedAt        DateTime        @updatedAt
   owner            User            @relation("UserMedia", fields: [ownerId], references: [id], onDelete: Cascade)
   profileAvatar    Profile?        @relation("ProfileAvatarMedia")
+  postItems        PostMedia[]     @relation("MediaPostItems")
 
   @@index([ownerId, status, createdAt])
 }
@@ -165,9 +166,11 @@ model Post {
   mediaUrl    String?
   mediaType   String?
   mediaMetadata Json?
+  visibility  PostVisibility @default(PUBLIC)
   likeCount   Int      @default(0)
   commentCount Int     @default(0)
   isTrending  Boolean  @default(false)
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -175,6 +178,31 @@ model Post {
   community   Community? @relation(fields: [communityId], references: [id])
   likes       Like[]   @relation("PostLikes")
   comments    Comment[] @relation("PostComments")
+  mediaItems  PostMedia[] @relation("PostMediaItems")
+
+  @@index([visibility, createdAt])
+  @@index([authorId, createdAt])
+}
+
+enum PostVisibility {
+  PUBLIC
+  FRIENDS
+  PRIVATE
+}
+
+// Phase 4: image attachments linking posts to Phase 3 media rows
+model PostMedia {
+  id        String   @id @default(uuid())
+  postId    String
+  mediaId   String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  post  Post  @relation("PostMediaItems", fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation("MediaPostItems", fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, mediaId])
+  @@index([mediaId])
 }
 
 model Like {
@@ -187,6 +215,7 @@ model Like {
   post  Post @relation("PostLikes", fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId])
+  @@index([postId])
 }
 
 model Comment {
@@ -195,12 +224,15 @@ model Comment {
   authorId  String
   content   String
   likeCount Int      @default(0)
+  deletedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   post   Post @relation("PostComments", fields: [postId], references: [id], onDelete: Cascade)
   author User @relation("UserComments", fields: [authorId], references: [id], onDelete: Cascade)
   commentLikes CommentLike[] @relation("CommentLikes")
+
+  @@index([postId, createdAt])
 }
 
 model CommentLike {

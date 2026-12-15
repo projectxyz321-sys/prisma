@@ -4,15 +4,14 @@ import { isPlaceholderValue, sniffMediaKind } from '../media.constants.js';
 import { describe, it, expect } from 'vitest';
 
 const integrationEnabled =
-  process.env.R2_INTEGRATION_TEST === 'true' &&
-  !isPlaceholderValue(process.env.R2_ACCESS_KEY_ID) &&
-  !isPlaceholderValue(process.env.R2_SECRET_ACCESS_KEY) &&
-  !isPlaceholderValue(process.env.R2_BUCKET_NAME) &&
-  (!isPlaceholderValue(process.env.R2_ENDPOINT) || !isPlaceholderValue(process.env.R2_ACCOUNT_ID));
+  process.env.TIGRIS_INTEGRATION_TEST === 'true' &&
+  !isPlaceholderValue(process.env.TIGRIS_ACCESS_KEY_ID) &&
+  !isPlaceholderValue(process.env.TIGRIS_SECRET_ACCESS_KEY) &&
+  !isPlaceholderValue(process.env.TIGRIS_BUCKET_NAME);
 
-// Opt-in only: real R2 round-trip when R2_INTEGRATION_TEST=true and real
+// Opt-in only: real Tigris round-trip when TIGRIS_INTEGRATION_TEST=true and real
 // (non-placeholder) credentials are present in the backend environment.
-describe.skipIf(!integrationEnabled)('StorageService R2 integration (opt-in)', () => {
+describe.skipIf(!integrationEnabled)('StorageService Tigris integration (opt-in)', () => {
   it('presigns a PUT, uploads, HEADs, sniffs, then deletes the object', async () => {
     const config = { get: (key: string) => process.env[key] } as any;
     const storage = new StorageService(config);

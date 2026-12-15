@@ -10,8 +10,8 @@ Following the dependency structure from the project instructions:
 | 0 | Project Foundation | None | **Complete** | Environment, SDK, Expo, NestJS, Postgres, Redis, Git, Docker |
 | 1 | Accounts, Auth & Base Roles | 0 | **Complete** | Email OTP, Google Sign-in, sessions, age gate, roles |
 | 2 | Profiles, Privacy & Onboarding | 1 | **Complete (awaiting owner approval)** | Profiles, usernames, avatars, bio, privacy controls |
-| 3 | Media Pipeline | 1 | **Complete (awaiting owner approval)** | Uploads, presigned URLs, validation, thumbnails, R2 storage |
-| 4 | Home Feed & Guest Browsing | 2, 3 | Pending | Posts, likes, comments, feed, trending, guest browsing |
+| 3 | Media Pipeline | 1 | **Complete (awaiting owner approval)** | Uploads, presigned URLs, validation, thumbnails, Tigris storage |
+| 4 | Home Feed & Guest Browsing | 2, 3 | **Complete (awaiting owner approval)** | Posts, likes, comments, feed, guest browsing |
 | 5 | Social Chat | 1, 3 | Pending | 1:1 messaging, Socket.IO, media, delivery/read status |
 | 5A | Notification Foundation | 1, 5 | Pending | FCM, in-app inbox, preferences, event bus |
 | 6 | Moderation Foundation | 4, 5, 5A | Pending | Reports, blocking, appeals, anti-spam, admin dashboard |
@@ -106,14 +106,15 @@ Following the dependency structure from the project instructions:
 
 **Phase 3 - Media Pipeline: COMPLETE (awaiting owner approval)**
 
-- Private Cloudflare R2 (S3-compatible) behind a reusable backend
+- Private Tigris Object Storage (S3-compatible) behind a reusable backend
   `StorageService`; credentials only from backend env vars, graceful `503`
-  when unconfigured (current `.env` R2 values are placeholders). No public
+  when unconfigured (real Tigris credentials configured locally and
+  verified live). No public
   bucket access; media served only via short-lived presigned URLs after
   authorization checks. No secrets in mobile code.
 - Secure upload flow: `POST /media/initiate` (category/MIME/size validated
   against env-configurable limits — profile picture 5 MB, image 10 MB,
-  video 100 MB by default) → client PUTs directly to R2 with the signed
+  video 100 MB by default) → client PUTs directly to Tigris with the signed
   `Content-Type` → `POST /media/:id/confirm` verifies the stored object
   (existence, exact size, content type, magic bytes; mismatches are
   deleted and marked `FAILED`). Server-generated unpredictable keys;
@@ -133,8 +134,8 @@ Following the dependency structure from the project instructions:
   `20261213140000_phase3_media` using `prisma migrate deploy` (no
   `--accept-data-loss`, no reset) after a verified backup + restore check;
   the schema diff was purely additive and existing users/profiles/sessions
-  were intact afterwards (1/1/1). Live upload/download still needs real R2
-  credentials (unit tests used mocked Prisma/storage).
+  were intact afterwards (1/1/1). Live upload/download verified against
+  real Tigris credentials (see Verification).
 - Mobile: `expo-image-picker` (SDK 58), Profile tab media section —
   change profile picture / upload image / upload video with real upload
   progress, cancel, and retry; confirmed profile pictures update the
@@ -142,23 +143,70 @@ Following the dependency structure from the project instructions:
   five-tab navigation unchanged.
 - Verification: backend `tsc --noEmit` clean, backend lint clean for new
   media files (only pre-existing warnings elsewhere), backend suite
-  **92 passed / 1 skipped** (opt-in R2 integration spec, skipped without
-  real credentials; all Phase 1/2 tests still pass); mobile
+  **93 passed / 1 skipped** (opt-in Tigris integration spec passed live
+  with real credentials; skipped by default; all Phase 1/2 tests still pass); mobile
   `tsc --noEmit` clean; `expo-doctor` 19/20 (pre-existing `expo` patch
   nit only); Expo Android export bundles OK (852 modules); backend
   restarted live — health 200 and all `/media` routes respond 401
-  unauthenticated. Live authenticated upload/download was **not**
-  verified yet (needs real R2 credentials; with placeholder R2,
-  authenticated initiate correctly returns `503` and `GET /media` returns
-  `200 []` against the migrated table).
+  unauthenticated. Live authenticated upload/download **verified**
+  against real Tigris: storage integration test plus full API round-trip
+  (initiate → direct PUT → confirm `READY` → presigned GET bytes match →
+  DELETE; post-delete access-url returns `409` with no URL issued).
 - Known limitations: no thumbnails/transcoding, malware scanning, or
   content moderation (none claimed); no background orphan janitor
   (lazy 24h cleanup only); general uploaded media is not yet attached to
   posts/chats (Phases 4/5) so its access rules are its own visibility
-  field; mobile upload loads the file into memory as a Blob before the
-  PUT (large-video memory caveat); signed GET URLs expire after 15 min by
+  field; mobile uploads stream from disk via `expo-file-system` upload
+  tasks (the earlier fetch-Blob + XMLHttpRequest PUT corrupted picker
+  file bytes on Android — see CHANGELOG v0.4.2); signed GET URLs expire
+  after 15 min by
   design (clients re-request). Git baseline checkpoint (Phases 0-3)
   created after staged-list verification (no env files, secrets, or
   backups staged); see `git log`.
 
-**Awaiting owner approval for Phase 3. Phase 4 (Home Feed & Guest Browsing) has not been started.**
+**Phase 4 - Home Feed & Guest Browsing: COMPLETE (awaiting owner approval)**
+
+- Backend: `PostsModule` with `GET /posts/feed` (cursor pagination,
+  newest first), `GET/POST/PATCH/DELETE /posts/:id`, idempotent
+  `POST/DELETE /posts/:id/like`, and paginated comments
+  (`GET/POST /posts/:id/comments`, `DELETE /posts/:id/comments/:commentId`).
+  Reads use a new `OptionalJwtAuthGuard`: guests see PUBLIC posts only,
+  signed-in users also see their own (any visibility) and FRIENDS posts
+  from accepted friends; invisible posts return `404`. Validation:
+  post ≤2000 chars, comment ≤500, ≤10 READY owned images with
+  media/post visibility compatibility; per-route throttles. DB migration
+  `20261215043000_phase4_posts` (additive; verified backup + restore
+  check; `PostMedia` join to Phase 3 media, soft deletes, indexes).
+  `GET /users/profile/:username` now allows guests for PUBLIC profiles
+  (presence/email stay gated; avatar is a presigned URL on full views).
+- Mobile: guests land in the main tabs and browse the public feed;
+  like/comment/compose prompt sign-in. Home stack (`Feed`, `PostDetail`,
+  `PublicProfile`, `Compose`) with pull-to-refresh, cursor pagination on
+  scroll, optimistic likes/comments with rollback, create/edit posts
+  (Public/Friends/Only me, up to 10 images via the Phase 3 pipeline),
+  and delete confirmations. Chats/Communities/Profile tabs keep guest
+  `SignInPrompt` guards. Fixes found during emulator E2E: custom headers
+  now apply safe-area top insets (were unreachable under the Android
+  status bar in edge-to-edge Expo Go); the API client proactively
+  refreshes expired access tokens (optional-auth endpoints otherwise
+  silently degrade a signed-in session to guest after 15 min); post
+  detail refetches on focus (edits reflected immediately on return).
+- Verification: backend `tsc --noEmit` clean; backend suite
+  **122 passed / 1 skipped** (incl. 23 new posts-service tests); mobile
+  `tsc --noEmit` clean; Android export OK. Live API round-trips
+  (guest/auth feed visibility + pagination, idempotent likes, comment
+  create/delete permissions, media-visibility rejection, private-post
+  `404`s, guest profile without email/presence) and full emulator E2E
+  (guest feed/detail/profile, like→login gate, refresh, pagination to
+  oldest post; signed-in compose text + image posts, like/unlike,
+  comment create/delete, edit, delete; expired-token refresh verified
+  with a temporary 10s access-token TTL, then restored to 15m).
+- Known limitations: no trending ranking (newest-first feed only), no
+  post videos in the composer (images only, per Phase 4 scope; video
+  media remains usable from the Phase 3 profile flows), no comments
+  likes UI (backend model exists), tokens remain memory-only, and
+  browser-direct Expo Web media still needs the Tigris bucket CORS rule
+  (see DEPLOYMENT.md). Test/seed data created during verification was
+  removed afterwards.
+
+**Awaiting owner approval for Phase 4. Phase 5 (Social Chat) has not been started.**

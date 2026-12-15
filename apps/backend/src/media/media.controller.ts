@@ -16,7 +16,7 @@ export class MediaController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('initiate')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Initiate a direct-to-R2 upload (returns a short-lived presigned PUT URL)' })
+  @ApiOperation({ summary: 'Initiate a direct-to-storage upload (returns a short-lived presigned PUT URL)' })
   @ApiResponse({ status: 200, description: 'Presigned upload authorized' })
   @ApiResponse({ status: 400, description: 'Unsupported MIME type or file too large for the category' })
   @ApiResponse({ status: 503, description: 'Media storage is not configured' })

@@ -20,6 +20,7 @@ import {
 } from '../services/mediaUpload';
 import type { MediaCategory } from '../services/api';
 import { useAuth } from '../store/AuthContext';
+import SignInPrompt from '../components/SignInPrompt';
 
 const PROFILE_VISIBILITY_OPTIONS: { value: ProfileVisibility; label: string }[] = [
   { value: 'PUBLIC', label: 'Public' },
@@ -34,6 +35,19 @@ const SCOPE_OPTIONS: { value: VisibilityScope; label: string }[] = [
 ];
 
 export default function ProfileScreen() {
+  const { user } = useAuth();
+  if (!user) {
+    return (
+      <SignInPrompt
+        title="Your profile"
+        message="Sign in to view and manage your profile. You can keep browsing public posts as a guest."
+      />
+    );
+  }
+  return <ProfileScreenInner />;
+}
+
+function ProfileScreenInner() {
   const { user, logout, logoutAll } = useAuth();
   const [me, setMe] = useState<AuthUser | null>(null);
   const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);

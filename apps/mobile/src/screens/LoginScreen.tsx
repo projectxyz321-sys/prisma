@@ -16,7 +16,7 @@ import { useAuth } from '../store/AuthContext';
 
 type Step = 'email' | 'otp';
 
-export default function LoginScreen() {
+export default function LoginScreen({ onCancel }: { onCancel?: () => void } = {}) {
   const { setSession } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -123,6 +123,11 @@ export default function LoginScreen() {
                 <Text style={styles.buttonText}>Send code</Text>
               )}
             </TouchableOpacity>
+            {onCancel ? (
+              <TouchableOpacity style={styles.linkButton} onPress={onCancel}>
+                <Text style={styles.linkText}>Browse as guest</Text>
+              </TouchableOpacity>
+            ) : null}
           </>
         ) : (
           <>

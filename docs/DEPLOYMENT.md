@@ -91,36 +91,54 @@ npx expo-doctor
 - Sign the APK with a production keystore
 - Upload to Google Play Console
 
-### Media Storage (Cloudflare R2 — Phase 3)
-- Create a **private** R2 bucket (e.g. `chatting-app-media`). Do **not**
-  enable any public access, public development URL, or custom domain —
-  the backend serves media exclusively via short-lived presigned URLs
-  after authorization checks.
-- Create an R2 API token scoped to that bucket with **Object Read &
-  Write** permission. Backend environment only — never put these
-  credentials (or signed URLs beyond their short TTL) in the mobile app:
-  - `R2_ACCOUNT_ID` — from the Cloudflare dashboard R2 overview
-  - `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` — from the API token
-  - `R2_BUCKET_NAME` — the bucket name
-  - `R2_ENDPOINT` — optional override; leave empty/placeholder to derive
-    `https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+### Media Storage (Tigris Object Storage — Phase 3)
+- Create a Tigris account, then a **private** bucket (e.g.
+  `chatting-app-media`). Do **not** enable any public access — the
+  backend serves media exclusively via short-lived presigned URLs after
+  authorization checks.
+- Create an access key for the project (Tigris Console → project →
+  Access Keys). Backend environment only — never put these credentials
+  (or signed URLs beyond their short TTL) in the mobile app:
+  - `TIGRIS_ACCESS_KEY_ID` / `TIGRIS_SECRET_ACCESS_KEY` — from the access key
+  - `TIGRIS_BUCKET_NAME` — the bucket name
+  - `TIGRIS_ENDPOINT` — optional; defaults to `https://tigris.dev`
+  - `TIGRIS_REGION` — optional; defaults to `auto`
   - `MEDIA_MAX_PROFILE_PICTURE_MB` / `MEDIA_MAX_IMAGE_MB` /
     `MEDIA_MAX_VIDEO_MB` — optional size-limit overrides (defaults
     5 / 10 / 100 MB)
 - While any of these values are placeholders, media endpoints respond
   `503` ("Media storage is not configured") and the rest of the API is
   unaffected.
-- Native mobile uploads go directly from the app's HTTP stack to R2, so
-  no browser CORS configuration is needed for the native app. (A future
-  web client would need a CORS policy allowing PUT/GET from its origin —
-  scope it to that origin; never `*` with credentials.)
+- Native mobile uploads stream directly from the app to Tigris via
+  `expo-file-system` `UploadTask` (no JS Blob round-trip), so no browser
+  CORS is involved for native. Expo Web (`expo start --web`) uploads and
+  downloads go browser-direct to Tigris presigned URLs and need CORS in
+  two places:
+  - Backend API: set `CORS_ORIGINS` (comma-separated allowed origins;
+    falls back to legacy `SOCKET_IO_CORS_ORIGIN`). Outside production the
+    loopback Expo dev origins (`localhost`/`127.0.0.1` on 8081 and 19006)
+    are always allowed. Never use `*` with credentials.
+  - Tigris bucket: add a CORS rule (Dashboard → bucket → Settings →
+    CORS, or `PutBucketCors` with an Editor/Admin key — the app's
+    ReadWrite key cannot change bucket configuration and receives
+    `AccessDenied`). For local web dev:
+    - AllowedOrigins: `http://localhost:8081`, `http://localhost:19006`,
+      `http://127.0.0.1:8081`, `http://127.0.0.1:19006` (add the deployed
+      web origin in production)
+    - AllowedMethods: `PUT`, `GET`, `HEAD`
+    - AllowedHeaders: `Content-Type`
+    - ExposeHeaders: `ETag`, `Content-Length`
+    - MaxAgeSeconds: `3600`
+  Until the bucket rule exists, browser preflight requests to Tigris
+  return no `Access-Control-Allow-*` headers and web uploads/downloads
+  fail in the browser (native apps and non-browser clients unaffected).
 - Apply the Phase 3 schema before first use: `npx prisma migrate deploy`
   applies the committed migration `20261213140000_phase3_media` (additive:
   enums, `Media` table, `Profile.avatarMediaId`). On a throwaway dev
   database `npx prisma db push` is equivalent.
 - Verify credentials end-to-end (opt-in integration test creates and
   deletes one small object):
-  `R2_INTEGRATION_TEST=true npm test --workspace=apps/backend -- storage.integration`
+  `TIGRIS_INTEGRATION_TEST=true npm test --workspace=apps/backend -- storage.integration`
 - Enable bucket versioning; consider a lifecycle rule for abandoned
   `integration-test/` / partial uploads. The backend lazily deletes
   pending uploads older than 24h on the owner's next initiate.
@@ -146,5 +164,5 @@ npx prisma migrate deploy
 ## Backups
 
 - PostgreSQL: Use `pg_dump` or provider backup
-- R2: Enable versioning and lifecycle rules
+- Tigris: Enable versioning and lifecycle rules
 - Redis: Not critical (cache only)
