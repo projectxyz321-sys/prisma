@@ -131,6 +131,9 @@ export class PushService {
     senderId: string;
     kind: 'request' | 'accepted';
     connectionId: string;
+    /** Phase 8A: random-chat-originated requests must not reveal the
+     *  sender's name/handle in the notification. */
+    anonymous?: boolean;
   }): Promise<PushSendResult> {
     const empty: PushSendResult = { attempted: 0, sent: 0, removed: 0, skipped: null };
     try {
@@ -162,10 +165,14 @@ export class PushService {
         return { ...empty, skipped: 'no-devices' };
       }
 
-      const title =
-        senderProfile?.displayName?.trim() || senderProfile?.username || 'Friend request';
-      const body =
-        input.kind === 'accepted'
+      const title = input.anonymous
+        ? 'Random Chat'
+        : senderProfile?.displayName?.trim() || senderProfile?.username || 'Friend request';
+      const body = input.anonymous
+        ? input.kind === 'accepted'
+          ? 'Someone you chatted with accepted your friend request.'
+          : 'Someone you chatted with sent you a friend request.'
+        : input.kind === 'accepted'
           ? 'accepted your friend request.'
           : 'sent you a friend request.';
 
@@ -174,7 +181,7 @@ export class PushService {
         data: {
           type: 'friend-request',
           kind: input.kind,
-          senderId: input.senderId,
+          ...(input.anonymous ? {} : { senderId: input.senderId }),
           connectionId: input.connectionId,
         },
       });

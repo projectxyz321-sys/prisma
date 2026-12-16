@@ -366,4 +366,43 @@ Following the dependency structure from the project instructions:
   public random chat; feed/chat/media/notifications/moderation
   unchanged.
 
-**Awaiting owner approval for Phase 7. No Phase 8 work has been started.**
+**Phase 8A - Random Chat (Internal Testing Only): IMPLEMENTED**
+
+- Backend: dedicated `RandomChatModule` isolated from social chat.
+  Temporary anonymous 1:1 text sessions matched from a Redis FIFO
+  queue under an NX lock (no self-match, no duplicate entries,
+  blocked pairs and existing friends never matched, two-pass
+  non-recent preference with 1h recent-pair memory). Access gated
+  server-side by kill-switch `RANDOM_CHAT_ENABLED=true` AND
+  `User.isRandomChatTester=true` (direct-DB provisioning); all
+  other accounts receive the generic unavailable response.
+  Alias-only payloads everywhere (no userIds/emails/usernames/
+  avatars); partner identity resolved server-side for real Phase 6
+  reports, Phase 6 blocking, and Phase 7 friend requests (anonymous
+  push variant; friendship only after mutual acceptance). Sessions
+  expire absolutely after 30 minutes (60s warning, 10s sweeper,
+  backend-enforced); messages are hard-deleted at session end,
+  metadata retained. Migration `20261215150000_phase8a_random_chat`
+  additive (verified backup first; data preserved).
+- Mobile: `RandomChatScreen` with loading/unavailable/idle/
+  searching/chat/ended states, live countdown, partner
+  online/typing presence, Skip and Leave (with confirmation),
+  Report (predefined reasons), Block, and anonymous Add-friend;
+  entry card on Find People. Join awaits socket connection before
+  the REST queue call so synchronous matches cannot be missed.
+- Verification: backend + mobile `tsc` clean; targeted suites
+  **51 passed** (random-chat service, anonymous push, discovery
+  threading). Live harness `DONE failures=0` (~68 checks incl.
+  gate on/off, alias-only payloads, ack/history, non-participant
+  rejection, skip rematch with message purge, identity-safe
+  report/block/friend-request). Emulator smoke covered entry,
+  idle/searching states, matched chat via socket event, session
+  restore after relaunch, and the leave-confirmation dialog;
+  emulator-originated send/skip/leave could not be observed
+  end-to-end because emulator→host client→server traffic was
+  unreliable in this environment (adb-reverse tunnel and emulator
+  NAT dropping/staling requests) — those server paths were
+  verified from the host against the same backend. Text-only:
+  no media sharing, no group random chat, no public launch.
+
+**Awaiting owner approval for Phase 8A. No Phase 8B or Phase 9 work has been started.**

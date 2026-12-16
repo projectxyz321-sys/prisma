@@ -376,6 +376,66 @@ request.` / `<name> accepted your friend request.`; data payload
 connectionId}`. Mobile taps route to Find People (chat taps still
 route to the conversation).
 
+### Random Chat (Phase 8A, internal testing only)
+
+Temporary anonymous 1:1 text chat with strangers, under
+`/random-chat`, on the default Socket.IO namespace. **Internal
+testing only — not public.** Access requires BOTH backend gates:
+kill-switch env `RANDOM_CHAT_ENABLED=true` (default off) AND
+`User.isRandomChatTester=true` (provisioned directly in the DB; no
+API). The mobile app only renders UI from `GET /random-chat/status`;
+the server re-checks the gate at queue join and on every message.
+Accounts failing the gate get `available:false` from status and
+`403 Random Chat is currently unavailable.` from every other
+endpoint (no gate details leaked).
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/random-chat/status` | `{enabled, authorized, available}` for this account | Yes |
+| POST | `/random-chat/queue` (10/min) | Join queue; returns `{status:'matched', session}` if matched immediately, else `{status:'queued'}` | Yes |
+| DELETE | `/random-chat/queue` (10/min) | Leave the queue | Yes |
+| GET | `/random-chat/session/current` | Current active session view or `null` | Yes |
+| GET | `/random-chat/session/:id/messages?before=&limit=` (30/min) | Session history, participants only (`404` otherwise); `limit` 1–50 default 50, `before` ISO cursor | Yes |
+| POST | `/random-chat/session/:id/leave` | End the session for both people | Yes |
+| POST | `/random-chat/session/:id/skip` | End session and re-enter queue (may match immediately) | Yes |
+| POST | `/random-chat/session/:id/report` (5/min) | Report the anonymous partner (`{reason, description?}`); server resolves identity and creates a real Phase 6 report | Yes |
+| POST | `/random-chat/session/:id/block` | Block the anonymous partner (Phase 6 blocking) and end the session | Yes |
+| POST | `/random-chat/session/:id/friend-request` (5/min) | Send a Phase 7 friend request without exposing identity; pushes are anonymous (title `Random Chat`, no `senderId`) | Yes |
+
+Session view (alias-only — no userIds/emails/usernames/avatars):
+`sessionId`, `myAlias`, `partnerAlias`, `partnerOnline`,
+`expiresAt` (match + 30 min), `createdAt`. Message records carry
+`id`, `sessionId`, `alias`, `content`, `createdAt`, `mine`.
+
+Matching/queue rules (server-side): FIFO with an NX match lock, no
+self-match, one queue entry per user, two-pass selection preferring
+partners not chatted with in the last hour (recent allowed when no
+alternative waits). Blocked pairs and existing accepted friends are
+never matched; banned/suspended/restricted/inactive/non-tester
+accounts cannot queue. Sends are membership-checked on every event,
+rate-limited (30/min), and rejected after the session ends/expires;
+a `random:expiring` warning fires 60s before the deadline.
+
+Retention: messages are hard-deleted when the session ends
+(leave/skip/block/expiry); session metadata is retained for report
+resolution and friend-request conversion.
+
+Socket events — client → server: `random:join-queue`,
+`random:leave-queue`, `random:message:send`
+(`{sessionId, content, clientMessageId}`),
+`random:typing` (`{sessionId, isTyping}`), `random:leave`,
+`random:skip`. Server → client: `random:matched` (session view),
+`random:session` (reconnect resync), `random:queue-status`,
+`random:message`, `random:message:ack`, `random:typing`,
+`random:partner-disconnected`, `random:partner-reconnected`,
+`random:expiring`, `random:session-ended`
+(`reason`: `EXPIRED`/`LEFT`/`SKIPPED`/`BLOCKED` for the actor,
+`PARTNER_LEFT` for the other side), `random:error`.
+
+Tester provisioning (manual, internal builds only):
+`UPDATE "User" SET "isRandomChatTester" = true WHERE email = '...';`
+plus `RANDOM_CHAT_ENABLED=true` in the backend environment.
+
 ### Subscriptions
 
 | Method | Endpoint | Description | Auth |

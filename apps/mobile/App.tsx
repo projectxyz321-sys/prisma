@@ -9,6 +9,7 @@ import PostDetailScreen from './src/screens/PostDetailScreen';
 import PublicProfileScreen from './src/screens/PublicProfileScreen';
 import CreatePostScreen from './src/screens/CreatePostScreen';
 import DiscoverScreen from './src/screens/DiscoverScreen';
+import RandomChatScreen from './src/screens/RandomChatScreen';
 import ChatsScreen from './src/screens/ChatsScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import NewChatScreen from './src/screens/NewChatScreen';
@@ -49,6 +50,7 @@ function DiscoverStack() {
   return (
     <DiscoverStackNavigator.Navigator screenOptions={{ headerShown: false }}>
       <DiscoverStackNavigator.Screen name="FindPeople" component={DiscoverScreen} />
+      <DiscoverStackNavigator.Screen name="RandomChat" component={RandomChatScreen} />
       <DiscoverStackNavigator.Screen name="PublicProfile" component={PublicProfileScreen} />
     </DiscoverStackNavigator.Navigator>
   );

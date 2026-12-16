@@ -26,6 +26,10 @@ model User {
   tokenVersion    Int       @default(0)
   lastSeenAt      DateTime?
   bannedReason    String?
+  // Phase 8A: internal-testing authorization for Random Chat. Provisioned
+  // directly in the DB (see docs); the feature also requires the
+  // RANDOM_CHAT_ENABLED backend kill-switch to be on.
+  isRandomChatTester Boolean @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -54,6 +58,9 @@ model User {
   commentLikes   CommentLike[]        @relation("UserCommentLikes")
   blocksGiven    UserBlock[]          @relation("UserBlocksGiven")
   blocksReceived UserBlock[]          @relation("UserBlocksReceived")
+  randomSessionsA RandomChatSession[] @relation("RandomSessionUserA")
+  randomSessionsB RandomChatSession[] @relation("RandomSessionUserB")
+  randomMessagesSent RandomChatMessage[] @relation("RandomMessageSender")
 }
 
 enum UserRole {
@@ -719,8 +726,62 @@ model NearbyReport {
   reporterId  String
   deviceId    String
   description String
-  encryptedEvidence String?
+  encryptedEvidence String?  // Encrypted locally
   status      ReportStatus @default(PENDING_UPLOAD)
   createdAt   DateTime @default(now())
   uploadedAt  DateTime?
+}
+
+// Phase 8A: internal-testing-only anonymous random chat. Deliberately
+// separate from the social Chat/Message models so the permanent-chat
+// surfaces can never leak into (or be unlocked by) a random session.
+// Messages exist only for the session lifetime and are hard-deleted when
+// the session ends; the session row keeps aliases/participants/end-reason
+// for friend-request conversion and moderation context. Aliases are the
+// ONLY identity ever sent to clients — real user ids never leave the server.
+enum RandomSessionStatus {
+  ACTIVE
+  ENDED
+}
+
+enum RandomSessionEndReason {
+  EXPIRED
+  LEFT
+  SKIPPED
+  BLOCKED
+}
+
+model RandomChatSession {
+  id        String   @id @default(uuid())
+  userAId   String
+  userBId   String
+  aliasA    String
+  aliasB    String
+  status    RandomSessionStatus @default(ACTIVE)
+  endReason RandomSessionEndReason?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  endedAt   DateTime?
+
+  userA    User                 @relation("RandomSessionUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User                 @relation("RandomSessionUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages RandomChatMessage[]
+
+  @@index([status, expiresAt])
+  @@index([userAId])
+  @@index([userBId])
+}
+
+model RandomChatMessage {
+  id        String   @id @default(uuid())
+  sessionId String
+  senderId  String
+  // Text-only by design: no media fields exist on this model.
+  content   String
+  createdAt DateTime @default(now())
+
+  session RandomChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sender  User              @relation("RandomMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }

@@ -13,6 +13,6 @@ import { ReportsService } from './reports.service.js';
   imports: [forwardRef(() => AuthModule), MediaModule],
   controllers: [BlocksController, ReportsController, ModerationController],
   providers: [BlocksService, ReportsService, ModerationService, PrismaService],
-  exports: [BlocksService],
+  exports: [BlocksService, ReportsService],
 })
 export class ModerationModule {}

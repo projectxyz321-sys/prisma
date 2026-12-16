@@ -383,6 +383,19 @@ export default function DiscoverScreen({ navigation }: any) {
         <Text style={styles.headerTitle}>Find People</Text>
       </View>
 
+      <TouchableOpacity
+        style={styles.randomChatEntry}
+        onPress={() => navigation.navigate('RandomChat')}
+        accessibilityLabel="Random Chat"
+      >
+        <Text style={styles.randomChatEntryEmoji}>🎲</Text>
+        <View style={styles.randomChatEntryText}>
+          <Text style={styles.randomChatEntryTitle}>Random Chat</Text>
+          <Text style={styles.randomChatEntrySub}>Anonymous 1:1 · internal testing</Text>
+        </View>
+        <Text style={styles.randomChatEntryChevron}>›</Text>
+      </TouchableOpacity>
+
       <View style={styles.searchArea}>
         <TextInput
           style={styles.searchInput}
@@ -496,6 +509,22 @@ const styles = StyleSheet.create({
     borderBottomColor: '#EDEEF2',
   },
   headerTitle: { fontSize: 17, fontWeight: 'bold', color: '#111111', textAlign: 'center' },
+  randomChatEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: '#EEF4FF',
+    borderWidth: 1,
+    borderColor: '#D6E4FF',
+  },
+  randomChatEntryEmoji: { fontSize: 24, marginRight: 12 },
+  randomChatEntryText: { flex: 1 },
+  randomChatEntryTitle: { fontSize: 16, fontWeight: '700', color: '#111111' },
+  randomChatEntrySub: { fontSize: 12, color: '#636366', marginTop: 2 },
+  randomChatEntryChevron: { fontSize: 22, color: '#007AFF' },
   searchArea: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   searchInput: {
     borderWidth: 1,

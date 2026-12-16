@@ -218,4 +218,24 @@ describe('PushService.notifyFriendRequest (Phase 7)', () => {
     const result = await failingService.notifyFriendRequest(base);
     expect(result.skipped).toBe('error');
   });
+
+  it('Phase 8A: anonymous random-chat requests hide the sender name and id', async () => {
+    const messaging = okMessaging();
+    const { service } = makeService({ messaging });
+    await service.notifyFriendRequest({ ...base, anonymous: true });
+    const message = (messaging.sendEachForMulticast as any).mock.calls[0][0];
+    expect(message.notification.title).toBe('Random Chat');
+    expect(message.notification.body).toBe('Someone you chatted with sent you a friend request.');
+    expect(JSON.stringify(message)).not.toContain('Alice');
+    expect(message.data.senderId).toBeUndefined();
+    expect(message.data).toEqual({
+      type: 'friend-request',
+      kind: 'request',
+      connectionId: 'conn-1',
+    });
+
+    await service.notifyFriendRequest({ ...base, kind: 'accepted', anonymous: true });
+    const accepted = (messaging.sendEachForMulticast as any).mock.calls[1][0];
+    expect(accepted.notification.body).toBe('Someone you chatted with accepted your friend request.');
+  });
 });

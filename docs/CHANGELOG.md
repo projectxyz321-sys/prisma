@@ -1,5 +1,78 @@
 # Changelog
 
+## v0.9.0 - Phase 8A: Random Chat (Internal Testing Only) (2026-12-16)
+
+- Backend (`RandomChatModule`, isolated from social chat):
+  temporary anonymous 1:1 text chat for authorized internal testers
+  only. Access is backend-controlled by two gates that must both
+  pass: kill-switch env `RANDOM_CHAT_ENABLED=true` (default off) and
+  per-account `User.isRandomChatTester=true` (provisioned directly
+  in the DB; no provisioning API). Ordinary/gate-off accounts get
+  `GET /random-chat/status` → `available:false` and join attempts
+  `403 Random Chat is currently unavailable.` (generic, no gate
+  details leaked). Checked at queue join and rechecked on every
+  message send.
+  - Redis-backed FIFO queue + matching under an NX lock: no
+    self-match, single queue entry per user, two-pass selection
+    preferring non-recent partners (1h recent-pair memory, falls
+    back to recent when no alternative waits). Blocked pairs and
+    existing `ACCEPTED` friends are never matched; banned,
+    suspended, restricted, inactive and non-tester accounts cannot
+    queue. Sessions expire absolutely 30 minutes after match
+    (60s warning event, 10s sweeper, backend-enforced end).
+  - Anonymity: server-generated aliases only. No userIds, emails,
+    usernames or avatars in REST or Socket.IO payloads; the partner
+    identity is resolved server-side for report/block/friend-request.
+    Friend requests from random chat reuse the Phase 7 flow (mutual
+    acceptance required for permanent friendship) with an anonymous
+    push variant (title `Random Chat`, generic body, no `senderId`).
+  - Retention: messages exist only for the live session and are
+    hard-deleted at end (leave/skip/block/expiry); session metadata
+    (aliases/participants/timestamps/end reason) is retained so
+    reports and friend-request conversion keep working.
+  - Dedicated `RandomChatSession`/`RandomChatMessage` tables
+    (legacy social `Chat` anonymous fields untouched). Migration
+    `20261215150000_phase8a_random_chat` purely additive, applied
+    with `prisma migrate deploy` after verified backup
+    (`backups/chatting_app_pre_phase8a_random_20261216_000411.dump`);
+    existing data preserved.
+  - REST: `GET /random-chat/status`, `POST|DELETE /random-chat/queue`,
+    `GET /random-chat/session/current`,
+    `GET /random-chat/session/:id/messages`,
+    `POST .../leave|skip|report|block|friend-request` (throttled;
+    membership enforced on every call; post-end sends rejected).
+    Socket (default namespace): `random:join-queue`,
+    `random:leave-queue`, `random:message:send`, `random:typing`,
+    `random:leave`, `random:skip`; emits `random:matched`,
+    `random:session`, `random:queue-status`, `random:message`,
+    `random:message:ack`, `random:partner-disconnected/-reconnected`,
+    `random:expiring`, `random:session-ended`.
+- Mobile: `RandomChatScreen` (loading/unavailable/idle/searching/
+  chat/ended states, alias-only header, live 30-minute countdown,
+  partner online/typing indicators, Skip/Leave with confirmations,
+  Report with predefined reasons, Block, anonymous Add-friend),
+  entered from a Random Chat card on Find People. Join now awaits
+  socket connection before the REST queue call so a synchronous
+  match event can never be missed. Guest users see a sign-in prompt.
+- Verification: backend + mobile `tsc` clean; targeted suites
+  **51 passed** (random-chat service, anonymous push, discovery
+  threading). Live harness `DONE failures=0` (~68 checks: gate on/off,
+  tester vs ordinary vs unauthenticated, alias-only payloads, ack/
+  history, non-participant 404, skip rematch + message purge,
+  identity-safe report/block/friend-request). Kill-switch verified
+  separately (tester + env off → `enabled:false`, join `403`).
+  Emulator smoke: entry/idle/searching states, matched chat via
+  socket event, session restore after relaunch, leave confirmation
+  dialog. Limitation: emulator→host client→server data (REST POSTs
+  and socket emits) was unreliable in this environment (adb-reverse
+  tunnel and emulator NAT both dropped/stalled traffic), so
+  emulator-originated send/skip/leave could not be observed
+  end-to-end; those server paths were verified from the host
+  against the same backend (matches, message persistence + acks,
+  leave/skip endings). Text-only; no media, no group chat, no
+  public launch, Guardian AI (Phase 9) not started. Changes left
+  uncommitted per owner instruction.
+
 ## v0.8.0 - Phase 7: Find People Discovery (2026-12-15)
 
 - Backend (`UsersModule` discovery + friend-request completion):

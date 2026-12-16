@@ -129,6 +129,20 @@ describe('UsersService friend-request notifications (Phase 7)', () => {
     expect(pushService.notifyFriendRequest).not.toHaveBeenCalled();
   });
 
+  it('Phase 8A: anonymous sends thread the flag through to the push', async () => {
+    const pushService: any = { notifyFriendRequest: vi.fn(async () => ({})) };
+    const { service } = makeService({ pushService });
+    await service.sendFriendRequest('u1', { userId: 'u2' }, { anonymous: true });
+    expect(pushService.notifyFriendRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientId: 'u2',
+        senderId: 'u1',
+        kind: 'request',
+        anonymous: true,
+      }),
+    );
+  });
+
   it('pushes an accepted notification to the requester on accept', async () => {
     const pushService: any = { notifyFriendRequest: vi.fn(async () => ({})) };
     const { service, prisma } = makeService({ pushService });

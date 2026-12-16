@@ -673,6 +673,10 @@ model NearbyReport {
 - `UserBlock.blockedId` - incoming-block lookups (`@@index` Phase 6)
 - `User.suspendedUntil` / `User.restrictedUntil` - active punishment windows enforced by `JwtAuthGuard` (Phase 6)
 - `Profile.isDiscoverable` - Find People opt-out gate for recommendations/search pools (Phase 7)
+- `User.isRandomChatTester` - internal-testing authorization for Random Chat (Phase 8A; direct-DB provisioning)
+- `RandomChatSession.status + expiresAt` - active-session sweeper lookups (`@@index([status, expiresAt])` Phase 8A)
+- `RandomChatSession.userAId` / `userBId` - participant session lookups (`@@index` Phase 8A)
+- `RandomChatMessage.sessionId + createdAt` - session history (`@@index([sessionId, createdAt])` Phase 8A)
 - `Profile.interests` - shared-interest matching/filtering for discovery pools (Phase 7; array column, matched via `hasSome`)
 - `MarketplaceListing.status` - approved listings
 - `Subscription.userId` - active subscriptions
@@ -728,6 +732,22 @@ model NearbyReport {
   tables or enums. Cancelling an outgoing friend request deletes the
   `Connection` row (rather than flipping it to `REJECTED`) so either
   side can start a fresh request later.
+- **Phase 8A random chat (internal testing only):** Applied via
+  migration `20261215150000_phase8a_random_chat` (additive:
+  `User.isRandomChatTester BOOLEAN NOT NULL DEFAULT false`,
+  `RandomSessionStatus`/`RandomSessionEndReason` enums, new
+  `RandomChatSession` table — aliases, participant FKs with cascade,
+  `status`, `expiresAt`, indexes `[status, expiresAt]`, `[userAId]`,
+  `[userBId]` — and `RandomChatMessage` table — cascade FK,
+  `@@index([sessionId, createdAt])`) with `prisma migrate deploy`
+  after a verified backup; existing rows preserved. Live queue/
+  match/session state lives in Redis (`random:queue` LIST,
+  `random:sessions:expiry` ZSET, per-session HASH + per-user pointer,
+  recent-pair SETs, NX match lock). Messages are hard-deleted when
+  a session ends (leave/skip/block/expiry); session metadata is
+  retained for report resolution and friend-request conversion.
+  Deliberately separate from social `Chat`/`Message` (whose legacy
+  anonymous fields remain unused).
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days

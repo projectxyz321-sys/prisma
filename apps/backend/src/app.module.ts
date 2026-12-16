@@ -11,6 +11,7 @@ import { PostsModule } from './posts/posts.module.js';
 import { ChatsModule } from './chats/chats.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
+import { RandomChatModule } from './random-chat/random-chat.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ModerationModule } from './moderation/moderation.module.js';
     ChatsModule,
     DevicesModule,
     ModerationModule,
+    RandomChatModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

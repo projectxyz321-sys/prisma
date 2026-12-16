@@ -396,7 +396,11 @@ export class UsersService {
    * Connection table so one-to-one chats can require an ACCEPTED connection.
    * Sending a request when the other user already requested you accepts it.
    */
-  async sendFriendRequest(userId: string, dto: SendFriendRequestDto) {
+  async sendFriendRequest(
+    userId: string,
+    dto: SendFriendRequestDto,
+    options?: { anonymous?: boolean },
+  ) {
     const hasUserId = !!dto.userId;
     const hasUsername = !!dto.username;
     if (hasUserId === hasUsername) {
@@ -465,7 +469,7 @@ export class UsersService {
         where: { id: theirs.id },
         data: { status: 'ACCEPTED' },
       });
-      this.notifyFriendRequest(addresseeId, userId, 'accepted', theirs.id);
+      this.notifyFriendRequest(addresseeId, userId, 'accepted', theirs.id, options?.anonymous);
       return { connectionId: theirs.id, status: 'ACCEPTED' as const, friend: await this.toFriendSummary(addresseeId) };
     }
 
@@ -475,14 +479,14 @@ export class UsersService {
         where: { id: rejected.id },
         data: { requesterId: userId, addresseeId, status: 'PENDING' },
       });
-      this.notifyFriendRequest(addresseeId, userId, 'request', rejected.id);
+      this.notifyFriendRequest(addresseeId, userId, 'request', rejected.id, options?.anonymous);
       return { connectionId: rejected.id, status: 'PENDING' as const, friend: await this.toFriendSummary(addresseeId) };
     }
 
     const created = await this.prisma.connection.create({
       data: { requesterId: userId, addresseeId, status: 'PENDING' },
     });
-    this.notifyFriendRequest(addresseeId, userId, 'request', created.id);
+    this.notifyFriendRequest(addresseeId, userId, 'request', created.id, options?.anonymous);
     return { connectionId: created.id, status: 'PENDING' as const, friend: await this.toFriendSummary(addresseeId) };
   }
 
@@ -742,11 +746,18 @@ export class UsersService {
     senderId: string,
     kind: 'request' | 'accepted',
     connectionId: string,
+    anonymous?: boolean,
   ): void {
     if (!this.pushService) return;
     // Fire-and-forget: push delivery must never fail the request flow.
     void this.pushService
-      .notifyFriendRequest({ recipientId, senderId, kind, connectionId })
+      .notifyFriendRequest({
+        recipientId,
+        senderId,
+        kind,
+        connectionId,
+        ...(anonymous ? { anonymous: true } : {}),
+      })
       .catch(() => undefined);
   }
 

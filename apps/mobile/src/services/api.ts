@@ -306,6 +306,35 @@ export interface PeopleResponse {
   nextCursor: string | null;
 }
 
+// Phase 8A: internal-testing random chat. Payloads are alias-only by
+// design — no user ids or profile fields exist in these types.
+export interface RandomChatStatus {
+  enabled: boolean;
+  authorized: boolean;
+  available: boolean;
+}
+
+export interface RandomSessionView {
+  sessionId: string;
+  myAlias: string;
+  partnerAlias: string;
+  partnerOnline: boolean;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface RandomMessageRecord {
+  id: string;
+  alias: string;
+  mine: boolean;
+  content: string;
+  createdAt: string;
+}
+
+export type RandomJoinResult =
+  | { status: 'queued' }
+  | { status: 'matched'; session: RandomSessionView };
+
 export interface CreatePostPayload {
   content?: string;
   visibility?: PostVisibility;
@@ -912,5 +941,74 @@ export const api = {
     if (params.cursor) search.set('cursor', params.cursor);
     const suffix = search.toString() ? `?${search.toString()}` : '';
     return request<PeopleResponse>(`/users/search${suffix}`, { auth: true });
+  },
+
+  // Phase 8A: random chat (internal testing only, backend-gated).
+  async getRandomChatStatus(): Promise<RandomChatStatus> {
+    return request<RandomChatStatus>('/random-chat/status', { auth: true });
+  },
+
+  async joinRandomQueue(): Promise<RandomJoinResult> {
+    return request<RandomJoinResult>('/random-chat/queue', { method: 'POST', auth: true });
+  },
+
+  async leaveRandomQueue(): Promise<{ left: true }> {
+    return request<{ left: true }>('/random-chat/queue', { method: 'DELETE', auth: true });
+  },
+
+  async getCurrentRandomSession(): Promise<{ available: boolean; session: RandomSessionView | null }> {
+    return request('/random-chat/session/current', { auth: true });
+  },
+
+  async getRandomMessages(
+    sessionId: string,
+    params: { before?: string; limit?: number } = {},
+  ): Promise<{ messages: RandomMessageRecord[]; expiresAt: string }> {
+    const search = new URLSearchParams();
+    if (params.before) search.set('before', params.before);
+    if (params.limit) search.set('limit', String(params.limit));
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/messages${suffix}`, {
+      auth: true,
+    });
+  },
+
+  async leaveRandomSession(sessionId: string): Promise<{ left: true }> {
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/leave`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async skipRandomSession(sessionId: string): Promise<RandomJoinResult | { status: 'ended' }> {
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/skip`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async reportRandomSession(
+    sessionId: string,
+    payload: { reason: ReportReasonValue; description?: string },
+  ): Promise<{ reported: true; reportId: string }> {
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/report`, {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async blockRandomSession(sessionId: string): Promise<{ blocked: true }> {
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/block`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async sendRandomFriendRequest(sessionId: string): Promise<{ sent: true; status: string }> {
+    return request(`/random-chat/session/${encodeURIComponent(sessionId)}/friend-request`, {
+      method: 'POST',
+      auth: true,
+    });
   },
 };
