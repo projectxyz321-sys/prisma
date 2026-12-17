@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { API_BASE_URL, ensureFreshAccessToken, type ChatMessageRecord } from './api';
+import { API_BASE_URL, ensureFreshAccessToken, type ChatMessageRecord, type CommunityChatMessage } from './api';
 
 let socket: Socket | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -15,11 +15,22 @@ export interface MessageAck {
   error?: string;
 }
 
+export interface CommunityMessageAck {
+  clientMessageId: string | null;
+  ok: boolean;
+  message?: CommunityChatMessage;
+  deduped?: boolean;
+  error?: string;
+}
+
 export interface PresenceUpdate {
   userId: string;
   isOnline: boolean;
   lastSeenAt: string | null;
 }
+
+type CommunityMessageHandler = (msg: CommunityChatMessage) => void;
+const communityMessageHandlers = new Set<CommunityMessageHandler>();
 
 function startHeartbeat(): void {
   stopHeartbeat();
@@ -35,11 +46,6 @@ function stopHeartbeat(): void {
   }
 }
 
-/**
- * Connects (or returns the existing) chat socket. The handshake auth function
- * is re-evaluated on every (re)connect, so an access token refreshed by the
- * REST client is picked up automatically without dropping the socket.
- */
 export async function getChatSocket(): Promise<Socket | null> {
   const token = await ensureFreshAccessToken();
   if (!token) {
@@ -64,7 +70,20 @@ export async function getChatSocket(): Promise<Socket | null> {
   });
   socket.on('connect', startHeartbeat);
   socket.on('disconnect', stopHeartbeat);
+  setupCommunityChatListeners();
   return socket;
+}
+
+function setupCommunityChatListeners(): void {
+  if (!socket) return;
+  socket.on('community:message:new', (msg: CommunityChatMessage) => {
+    communityMessageHandlers.forEach((handler) => handler(msg));
+  });
+}
+
+export function onCommunityMessage(handler: CommunityMessageHandler): () => void {
+  communityMessageHandlers.add(handler);
+  return () => communityMessageHandlers.delete(handler);
 }
 
 export function getExistingChatSocket(): Socket | null {
@@ -78,15 +97,9 @@ export function disconnectChatSocket(): void {
     socket.disconnect();
     socket = null;
   }
+  communityMessageHandlers.clear();
 }
 
-/**
- * Sends a message over the socket and resolves with the server ack event
- * (matched by clientMessageId). If the socket is down, socket.io buffers the
- * emit and the ack arrives after reconnect — the server deduplicates by
- * clientMessageId, so retries are safe. Falls back to a timeout result so the
- * caller can retry via REST.
- */
 export async function sendMessageViaSocket(payload: {
   chatId: string;
   content?: string;
@@ -120,10 +133,51 @@ export async function sendMessageViaSocket(payload: {
   });
 }
 
+export async function sendCommunityMessageViaSocket(payload: {
+  chatId: string;
+  content?: string;
+  mediaId?: string;
+  clientMessageId: string;
+}): Promise<CommunityMessageAck> {
+  const s = await getChatSocket();
+  if (!s) {
+    return { clientMessageId: payload.clientMessageId, ok: false, error: 'You are not signed in.' };
+  }
+  return new Promise<CommunityMessageAck>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        s.off('community:message:ack', handler);
+        resolve({ clientMessageId: payload.clientMessageId, ok: false, error: 'Send timed out. Tap retry.' });
+      }
+    }, SEND_ACK_TIMEOUT_MS);
+    const handler = (ack: CommunityMessageAck) => {
+      if (settled || !ack || ack.clientMessageId !== payload.clientMessageId) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      s.off('community:message:ack', handler);
+      resolve(ack);
+    };
+    s.on('community:message:ack', handler);
+    s.emit('community:message:send', payload);
+  });
+}
+
 export function emitMarkDelivered(messageId: string): void {
   socket?.emit('message:delivered', { messageId });
 }
 
 export function emitMarkRead(chatId: string, messageId?: string): void {
   socket?.emit('message:read', messageId ? { chatId, messageId } : { chatId });
+}
+
+export function emitCommunityMarkDelivered(messageId: string): void {
+  socket?.emit('community:message:delivered', { messageId });
+}
+
+export function emitCommunityMarkRead(chatId: string, messageId?: string): void {
+  socket?.emit('community:message:read', messageId ? { chatId, messageId } : { chatId });
 }

@@ -1,5 +1,60 @@
 # Changelog
 
+## v1.0.0 - Phase 10: Communities & Community Chat (2026-12-17)
+
+- Backend (`CommunitiesModule`): full Reddit-like community system
+  with strict role separation (`OWNER`/`GUARDIAN`/`MEMBER`).
+  - Community CRUD: `POST /communities` (create, unique handle
+    validated), `GET /communities` (search q, category, isPrivate,
+    cursor pagination), `GET /communities/:id`,
+    `PATCH /communities/:id` (owner/guardian), `DELETE
+    /communities/:id` (owner only). Private communities require
+    owner/guardian approval to join.
+  - Membership: `POST /communities/:id/join` (auto-approve public,
+    pending for private), `POST /communities/:id/leave`,
+    `GET /communities/:id/members` (role filter, pagination),
+    `PATCH /communities/:id/members/:userId/role` (owner: member↔guardian),
+    `DELETE /communities/:id/members/:userId` (owner/guardian remove),
+    mute/unmute with duration (`POST/DELETE
+    /communities/:id/members/:userId/mute`). Community-specific
+    mute is separate from global suspension/ban.
+  - Join requests (private): `GET /communities/:id/join-requests`
+    (guardian/owner, status filter), `POST
+    /communities/:id/join-requests/:requestId/review` (APPROVE/REJECT),
+    `DELETE /communities/:id/join-requests/me` (requester cancel).
+  - Community posts: `GET /communities/:id/posts` (cursor, pinned
+    included), `POST /communities/:id/posts` (text, images, optional
+    poll), `PATCH/DELETE /posts/:id` (author or moderator),
+    pin/unpin (`POST/DELETE /posts/:id/pin` — guardian/owner).
+  - Polls: created embedded in posts; `POST /polls/:id/vote`
+    (idempotent, `PollVote` unique per poll+user), `GET /polls/:id`
+    (results with counts, voter flag, expiration).
+  - Group chat: `GET /communities/:id/chats` (community chat room),
+    Socket.IO `CommunityChatGateway` — membership validated on every
+    connection/message/delivered/read/typing event; automatic room
+    revocation on leave/remove; rate limit 30 msg/min/user.
+  - FCM: approval, comment replies, moderation actions, poll votes
+    trigger push via existing `PushService`.
+  - Authorization: owner-only delete/transfer; guardian assignment
+    restricted to owner; member↔guardian promotion by guardian only;
+    private community privacy at every read endpoint.
+  - Migration `20261216220000_phase10_communities` (Poll, PollOption,
+    PollVote, CommunityJoinRequest, CommunityJoinRequestStatus,
+    CommunityMember mute fields, Post.isPinned) — additive, backup
+    verified. `deletedAt` migration `20261216223000_community_deleted_at`
+    applied separately.
+- Mobile: Communities stack in 5-tab navigator (`CommunitiesList`,
+  `CommunityDiscovery`, `CommunityDetail`, `CreateCommunity`,
+  `CommunityFeed`, `CommunityPostDetail`, `CommunityMembers`,
+  `CommunityChat`) with search, category filter, pull-to-refresh,
+  cursor pagination, optimistic updates, poll voting UI, realtime
+  group chat (socket), moderation controls for guardians/owners.
+- Verification: backend `tsc` clean, suite **269 passed | 1 skipped**;
+  mobile `tsc` clean; Android export OK. Permissions matrix
+  (owner/guardian/member), private privacy, join/leave, guardian
+  restrictions, mute, poll vote/expiry, chat membership enforcement,
+  socket revocation, blocking/moderation integration all tested.
+
 ## v0.9.0 - Phase 8A: Random Chat (Internal Testing Only) (2026-12-16)
 
 - Backend (`RandomChatModule`, isolated from social chat):

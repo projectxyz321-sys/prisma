@@ -61,6 +61,10 @@ model User {
   randomSessionsA RandomChatSession[] @relation("RandomSessionUserA")
   randomSessionsB RandomChatSession[] @relation("RandomSessionUserB")
   randomMessagesSent RandomChatMessage[] @relation("RandomMessageSender")
+  polls          Poll[]               @relation("UserPolls")
+  pollVotes      PollVote[]           @relation("UserPollVotes")
+  communityJoinRequests CommunityJoinRequest[] @relation("UserCommunityJoinRequests")
+  reviewedCommunityJoinRequests CommunityJoinRequest[] @relation("UserCommunityJoinRequestReviews")
 }
 
 enum UserRole {
@@ -209,6 +213,7 @@ model Post {
   likeCount   Int      @default(0)
   commentCount Int     @default(0)
   isTrending  Boolean  @default(false)
+  isPinned    Boolean  @default(false)
   deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -410,6 +415,7 @@ model Community {
   category    String?
   memberCount Int      @default(0)
   postCount   Int      @default(0)
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -418,6 +424,8 @@ model Community {
   posts    Post[]
   chat     CommunityChat?
   guardians CommunityGuardian[]
+  polls    Poll[]              @relation("CommunityPolls")
+  joinRequests CommunityJoinRequest[] @relation("CommunityJoinRequests")
 }
 
 model CommunityMember {
@@ -426,6 +434,11 @@ model CommunityMember {
   userId    String
   role      MemberRole @default(MEMBER)
   joinedAt  DateTime @default(now())
+  // Phase 10: community-specific mute (separate from global suspension).
+  mutedUntil DateTime?
+  mutedBy    String?
+  mutedAt    DateTime?
+  muteReason String?
 
   community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   user      User    @relation("UserCommunityMemberships", fields: [userId], references: [id], onDelete: Cascade)
@@ -459,6 +472,77 @@ model CommunityChat {
 
   community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}
+
+// Phase 10: Community polls.
+model Poll {
+  id          String   @id @default(uuid())
+  communityId String
+  authorId    String
+  question    String
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  community Community @relation("CommunityPolls", fields: [communityId], references: [id], onDelete: Cascade)
+  author    User     @relation("UserPolls", fields: [authorId], references: [id], onDelete: Cascade)
+  options   PollOption[]
+  votes     PollVote[]
+
+  @@index([communityId, createdAt])
+}
+
+model PollOption {
+  id        String   @id @default(uuid())
+  pollId    String
+  text      String
+  sortOrder Int      @default(0)
+  voteCount Int      @default(0)
+
+  poll    Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes   PollVote[] @relation("PollOptionVotes")
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  poll    Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option  PollOption @relation("PollOptionVotes", fields: [optionId], references: [id], onDelete: Cascade)
+  user    User       @relation("UserPollVotes", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([pollId])
+  @@index([userId])
+}
+
+// Phase 10: Community join requests (private communities).
+enum CommunityJoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model CommunityJoinRequest {
+  id        String   @id @default(uuid())
+  communityId String
+  userId    String
+  status    CommunityJoinRequestStatus @default(PENDING)
+  requestedAt DateTime @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+
+  community Community @relation("CommunityJoinRequests", fields: [communityId], references: [id], onDelete: Cascade)
+  user      User    @relation("UserCommunityJoinRequests", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer  User?   @relation("UserCommunityJoinRequestReviews", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@unique([communityId, userId])
+  @@index([communityId, status])
 }
 
 // Moderation

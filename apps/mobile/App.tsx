@@ -14,6 +14,13 @@ import ChatsScreen from './src/screens/ChatsScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import NewChatScreen from './src/screens/NewChatScreen';
 import CommunitiesScreen from './src/screens/CommunitiesScreen';
+import CommunityDiscoveryScreen from './src/screens/CommunityDiscoveryScreen';
+import CommunityDetailScreen from './src/screens/CommunityDetailScreen';
+import CreateCommunityScreen from './src/screens/CreateCommunityScreen';
+import CommunityFeedScreen from './src/screens/CommunityFeedScreen';
+import CommunityPostDetailScreen from './src/screens/CommunityPostDetailScreen';
+import CommunityMembersScreen from './src/screens/CommunityMembersScreen';
+import CommunityChatScreen from './src/screens/CommunityChatScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import BlockedUsersScreen from './src/screens/BlockedUsersScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -31,6 +38,7 @@ const HomeStackNavigator = createNativeStackNavigator();
 const DiscoverStackNavigator = createNativeStackNavigator();
 const ChatsStackNavigator = createNativeStackNavigator();
 const ProfileStackNavigator = createNativeStackNavigator();
+const CommunitiesStackNavigator = createNativeStackNavigator();
 
 // Phase 5A: push-notification taps navigate through this container ref.
 const navigationRef = createNavigationContainerRef<any>();
@@ -75,6 +83,21 @@ function ProfileStack() {
   );
 }
 
+function CommunitiesStack() {
+  return (
+    <CommunitiesStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <CommunitiesStackNavigator.Screen name="CommunitiesList" component={CommunitiesScreen} />
+      <CommunitiesStackNavigator.Screen name="Discover" component={CommunityDiscoveryScreen} />
+      <CommunitiesStackNavigator.Screen name="Detail" component={CommunityDetailScreen} />
+      <CommunitiesStackNavigator.Screen name="Create" component={CreateCommunityScreen} />
+      <CommunitiesStackNavigator.Screen name="Feed" component={CommunityFeedScreen} />
+      <CommunitiesStackNavigator.Screen name="PostDetail" component={CommunityPostDetailScreen} />
+      <CommunitiesStackNavigator.Screen name="Members" component={CommunityMembersScreen} />
+      <CommunitiesStackNavigator.Screen name="Chat" component={CommunityChatScreen} />
+    </CommunitiesStackNavigator.Navigator>
+  );
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -88,7 +111,7 @@ function MainTabs() {
       <Tab.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: () => <Text>H</Text> }} />
       <Tab.Screen name="Discover" component={DiscoverStack} options={{ title: 'Find People', tabBarIcon: () => <Text>D</Text> }} />
       <Tab.Screen name="Chats" component={ChatsStack} options={{ title: 'Chats', tabBarIcon: () => <Text>C</Text> }} />
-      <Tab.Screen name="Communities" component={CommunitiesScreen} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
+      <Tab.Screen name="Communities" component={CommunitiesStack} options={{ title: 'Communities', tabBarIcon: () => <Text>M</Text> }} />
       <Tab.Screen name="Profile" component={ProfileStack} options={{ title: 'Profile', tabBarIcon: () => <Text>P</Text> }} />
     </Tab.Navigator>
   );

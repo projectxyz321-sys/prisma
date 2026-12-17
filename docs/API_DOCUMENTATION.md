@@ -436,6 +436,71 @@ Tester provisioning (manual, internal builds only):
 `UPDATE "User" SET "isRandomChatTester" = true WHERE email = '...';`
 plus `RANDOM_CHAT_ENABLED=true` in the backend environment.
 
+### Communities (Phase 10)
+
+Full Reddit-like community system with strict role separation
+(`OWNER`/`GUARDIAN`/`MEMBER`). All endpoints require authentication.
+
+**Community CRUD**
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/communities` | Create community (`{name, handle, description?, isPrivate?, rules?, category?, iconMediaId?, bannerMediaId?}`) | Yes |
+| GET | `/communities?q=&isPrivate=&category=&limit=&cursor=` | Discover communities (search, filter, cursor pagination) | Yes |
+| GET | `/communities/:id` | Get community (privacy-shaped for caller) | Yes |
+| PATCH | `/communities/:id` | Update (owner/guardian: name, description, isPrivate, rules, category, iconMediaId, bannerMediaId) | Yes |
+| DELETE | `/communities/:id` | Delete community (owner only; soft delete via `deletedAt`) | Yes |
+
+**Membership**
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/communities/:id/join` | Join community (public → member, private → pending) | Yes |
+| POST | `/communities/:id/leave` | Leave community (owner must transfer first) | Yes |
+| GET | `/communities/:id/members?role=&limit=&cursor=` | List members (role filter, cursor pagination) | Yes |
+| PATCH | `/communities/:id/members/:userId/role` | Update role (owner: member↔guardian; guardian: member only) | Yes |
+| DELETE | `/communities/:id/members/:userId` | Remove member (owner/guardian; self = leave) | Yes |
+| POST | `/communities/:id/members/:userId/mute` | Mute member (guardian/owner; `{durationMinutes?}`) | Yes |
+| DELETE | `/communities/:id/members/:userId/mute` | Unmute member (guardian/owner) | Yes |
+
+**Join Requests (private communities)**
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/communities/:id/join-requests?status=&limit=&cursor=` | List requests (guardian/owner; status filter) | Yes |
+| POST | `/communities/:id/join-requests/:requestId/review` | Review request (guardian/owner; `{action: APPROVE|REJECT}`) | Yes |
+| DELETE | `/communities/:id/join-requests/me` | Cancel own pending request | Yes |
+
+**Community Posts**
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/communities/:id/posts?limit=&cursor=&includePinned=` | List posts (cursor pagination, pinned first) | Yes |
+| POST | `/communities/:id/posts` | Create post (`{content?, visibility?, mediaIds?, poll?}`) | Yes |
+| GET | `/posts/:id` | Get post (community posts included) | Yes |
+| PATCH | `/posts/:id` | Update post (author: content, visibility; moderator: isPinned) | Yes |
+| DELETE | `/posts/:id` | Delete post (author/moderator) | Yes |
+| POST | `/posts/:id/pin` | Pin post (guardian/owner) | Yes |
+| DELETE | `/posts/:id/pin` | Unpin post (guardian/owner) | Yes |
+
+**Polls**
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| POST | `/polls/:id/vote` | Vote on poll (`{optionId}`; idempotent) | Yes |
+| GET | `/polls/:id` | Get poll results (counts, voter flag, expiration) | Yes |
+
+**Community Group Chat (Socket.IO)**
+Namespace: default Socket.IO. Membership validated on every event.
+- Client → server: `community:message:send` (`{chatId, content?, mediaId?, clientMessageId}`), `community:message:delivered` (`{messageId}`), `community:message:read` (`{chatId, messageId?}`), `community:typing` (`{chatId, isTyping}`).
+- Server → client: `community:message:new`, `community:message:status`, `community:typing`.
+- Rate limit: 30 messages/minute per user. Membership revoked automatically on leave/remove.
+
+**Roles & Authorization**
+- `OWNER`: full control, delete community, transfer ownership, promote/demote guardians, mute, remove any member, pin posts, review join requests.
+- `GUARDIAN`: promote/demote members (to/from guardian), mute, remove members, pin posts, review join requests.
+- `MEMBER`: post, comment, vote, chat, request join (private).
+- Private communities: `GET /communities/:id` returns limited card for non-members; posts/chats require membership.
+- Community mute: separate from global suspension/ban; muted users cannot post/comment in that community only.
+
+**FCM Notifications**
+Join request approved, comment reply on own post, moderation action on own content, poll participation → push via `PushService` (offline-only, respects prefs, prunes invalid tokens).
+
 ### Subscriptions
 
 | Method | Endpoint | Description | Auth |

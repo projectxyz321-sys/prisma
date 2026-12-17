@@ -552,6 +552,130 @@ async function request<T>(path: string, options: RequestOptions = {}, isRetry = 
   return data as T;
 }
 
+export type MemberRole = 'OWNER' | 'GUARDIAN' | 'MEMBER';
+
+export interface CommunityMember {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  role: MemberRole;
+  joinedAt: string;
+  isMuted: boolean;
+  mutedUntil: string | null;
+}
+
+export interface Community {
+  id: string;
+  name: string;
+  handle: string;
+  description: string | null;
+  iconUrl: string | null;
+  bannerUrl: string | null;
+  ownerId: string;
+  isPrivate: boolean;
+  rules: string | null;
+  category: string | null;
+  memberCount: number;
+  postCount: number;
+  isMember: boolean;
+  membershipStatus: 'MEMBER' | 'PENDING' | 'NONE' | null;
+  myRole: MemberRole | null;
+  isMuted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  communityId: string;
+  authorId: string;
+  content: string | null;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  author: PostAuthor;
+  media: PostMediaItem[];
+  likeCount: number;
+  commentCount: number;
+  poll: CommunityPoll | null;
+  likedByMe: boolean;
+  isOwnPost: boolean;
+}
+
+export interface CommunityPoll {
+  id: string;
+  question: string;
+  expiresAt: string | null;
+  options: CommunityPollOption[];
+  userVote: string | null;
+}
+
+export interface CommunityPollOption {
+  id: string;
+  text: string;
+  voteCount: number;
+  votedByMe: boolean;
+}
+
+export interface CommunityJoinRequest {
+  id: string;
+  communityId: string;
+  userId: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  requestedAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  user: {
+    id: string;
+    username: string | null;
+    displayName: string | null;
+    avatarUrl: string | null;
+  };
+}
+
+export interface CommunitiesResponse {
+  communities: Community[];
+  nextCursor: string | null;
+}
+
+export interface CommunityPostsResponse {
+  posts: CommunityPost[];
+  nextCursor: string | null;
+}
+
+export interface CommunityMembersResponse {
+  members: CommunityMember[];
+  nextCursor: string | null;
+}
+
+export interface CommunityJoinRequestsResponse {
+  requests: CommunityJoinRequest[];
+  nextCursor: string | null;
+}
+
+export interface CommunityChatMessage {
+  id: string;
+  chatId: string;
+  senderId: string;
+  content: string | null;
+  clientMessageId: string | null;
+  status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+  deliveredAt: string | null;
+  readAt: string | null;
+  createdAt: string;
+  media: ChatMediaAttachment | null;
+}
+
+export interface CommunityChat {
+  id: string;
+  communityId: string;
+  type: 'COMMUNITY';
+  participantIds: string[];
+  lastMessage: CommunityChatMessage | null;
+  unreadCount: number;
+}
+
 export const api = {
   async health(): Promise<{ status: string }> {
     return request<{ status: string }>('/health');
@@ -1009,6 +1133,289 @@ export const api = {
     return request(`/random-chat/session/${encodeURIComponent(sessionId)}/friend-request`, {
       method: 'POST',
       auth: true,
+    });
+  },
+
+  // Communities
+  async listCommunities(params: {
+    q?: string;
+    isPrivate?: boolean;
+    category?: string;
+    limit?: number;
+    cursor?: string;
+  } = {}): Promise<CommunitiesResponse> {
+    const search = new URLSearchParams();
+    if (params.q) search.set('q', params.q);
+    if (params.isPrivate !== undefined) search.set('isPrivate', String(params.isPrivate));
+    if (params.category) search.set('category', params.category);
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<CommunitiesResponse>(`/communities${suffix}`, { auth: true });
+  },
+
+  async getCommunity(communityId: string): Promise<Community> {
+    return request<Community>(`/communities/${encodeURIComponent(communityId)}`, { auth: true });
+  },
+
+  async createCommunity(payload: {
+    name: string;
+    handle: string;
+    description?: string;
+    isPrivate?: boolean;
+    rules?: string;
+    category?: string;
+    iconMediaId?: string;
+    bannerMediaId?: string;
+  }): Promise<Community> {
+    return request<Community>('/communities', { method: 'POST', auth: true, body: payload });
+  },
+
+  async updateCommunity(
+    communityId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      isPrivate?: boolean;
+      rules?: string;
+      category?: string;
+      iconMediaId?: string;
+      bannerMediaId?: string;
+    },
+  ): Promise<Community> {
+    return request<Community>(`/communities/${encodeURIComponent(communityId)}`, {
+      method: 'PATCH',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async deleteCommunity(communityId: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/communities/${encodeURIComponent(communityId)}`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  async joinCommunity(communityId: string): Promise<{ joined: boolean; status: 'MEMBER' | 'PENDING' }> {
+    return request<{ joined: boolean; status: 'MEMBER' | 'PENDING' }>(
+      `/communities/${encodeURIComponent(communityId)}/join`,
+      { method: 'POST', auth: true },
+    );
+  },
+
+  async leaveCommunity(communityId: string): Promise<{ left: boolean }> {
+    return request<{ left: boolean }>(`/communities/${encodeURIComponent(communityId)}/leave`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async listCommunityMembers(
+    communityId: string,
+    params: { role?: MemberRole; limit?: number; cursor?: string } = {},
+  ): Promise<CommunityMembersResponse> {
+    const search = new URLSearchParams();
+    if (params.role) search.set('role', params.role);
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<CommunityMembersResponse>(
+      `/communities/${encodeURIComponent(communityId)}/members${suffix}`,
+      { auth: true },
+    );
+  },
+
+  async updateMemberRole(
+    communityId: string,
+    userId: string,
+    role: 'GUARDIAN' | 'MEMBER',
+  ): Promise<{ userId: string; role: MemberRole }> {
+    return request<{ userId: string; role: MemberRole }>(
+      `/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(userId)}/role`,
+      { method: 'PATCH', auth: true, body: { role } },
+    );
+  },
+
+  async removeMember(communityId: string, userId: string): Promise<{ removed: boolean }> {
+    return request<{ removed: boolean }>(
+      `/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE', auth: true },
+    );
+  },
+
+  async muteMember(
+    communityId: string,
+    userId: string,
+    durationMinutes?: number,
+  ): Promise<{ muted: boolean }> {
+    return request<{ muted: boolean }>(
+      `/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(userId)}/mute`,
+      { method: 'POST', auth: true, body: { durationMinutes } },
+    );
+  },
+
+  async unmuteMember(communityId: string, userId: string): Promise<{ unmuted: boolean }> {
+    return request<{ unmuted: boolean }>(
+      `/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(userId)}/mute`,
+      { method: 'DELETE', auth: true },
+    );
+  },
+
+  async listJoinRequests(
+    communityId: string,
+    params: { status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; limit?: number; cursor?: string } = {},
+  ): Promise<CommunityJoinRequestsResponse> {
+    const search = new URLSearchParams();
+    if (params.status) search.set('status', params.status);
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<CommunityJoinRequestsResponse>(
+      `/communities/${encodeURIComponent(communityId)}/join-requests${suffix}`,
+      { auth: true },
+    );
+  },
+
+  async reviewJoinRequest(
+    communityId: string,
+    requestId: string,
+    action: 'APPROVE' | 'REJECT',
+  ): Promise<{ requestId: string; status: 'APPROVED' | 'REJECTED' }> {
+    return request<{ requestId: string; status: 'APPROVED' | 'REJECTED' }>(
+      `/communities/${encodeURIComponent(communityId)}/join-requests/${encodeURIComponent(requestId)}/review`,
+      { method: 'POST', auth: true, body: { action } },
+    );
+  },
+
+  async cancelJoinRequest(communityId: string): Promise<{ cancelled: boolean }> {
+    return request<{ cancelled: boolean }>(
+      `/communities/${encodeURIComponent(communityId)}/join-requests/me`,
+      { method: 'DELETE', auth: true },
+    );
+  },
+
+  // Community Posts
+  async listCommunityPosts(
+    communityId: string,
+    params: { limit?: number; cursor?: string; includePinned?: boolean } = {},
+  ): Promise<CommunityPostsResponse> {
+    const search = new URLSearchParams();
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.cursor) search.set('cursor', params.cursor);
+    if (params.includePinned !== undefined) search.set('includePinned', String(params.includePinned));
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<CommunityPostsResponse>(
+      `/communities/${encodeURIComponent(communityId)}/posts${suffix}`,
+      { auth: true },
+    );
+  },
+
+  async getCommunityPost(postId: string): Promise<CommunityPost> {
+    return request<CommunityPost>(`/posts/${encodeURIComponent(postId)}`, { auth: true });
+  },
+
+  async createCommunityPost(
+    communityId: string,
+    payload: { content?: string; visibility?: 'PUBLIC' | 'FRIENDS' | 'PRIVATE'; mediaIds?: string[]; poll?: { question: string; options: string[]; expiresAt?: string } },
+  ): Promise<CommunityPost> {
+    return request<CommunityPost>(`/communities/${encodeURIComponent(communityId)}/posts`, {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async updateCommunityPost(
+    postId: string,
+    payload: { content?: string; isPinned?: boolean },
+  ): Promise<CommunityPost> {
+    return request<CommunityPost>(`/posts/${encodeURIComponent(postId)}`, {
+      method: 'PATCH',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async deleteCommunityPost(postId: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/posts/${encodeURIComponent(postId)}`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  async pinCommunityPost(postId: string): Promise<{ pinned: boolean }> {
+    return request<{ pinned: boolean }>(`/posts/${encodeURIComponent(postId)}/pin`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
+  async unpinCommunityPost(postId: string): Promise<{ unpinned: boolean }> {
+    return request<{ unpinned: boolean }>(`/posts/${encodeURIComponent(postId)}/pin`, {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
+
+  // Community Polls
+  async votePoll(pollId: string, optionId: string): Promise<{ voted: boolean }> {
+    return request<{ voted: boolean }>(`/polls/${encodeURIComponent(pollId)}/vote`, {
+      method: 'POST',
+      auth: true,
+      body: { optionId },
+    });
+  },
+
+  async getPollResults(pollId: string): Promise<CommunityPoll> {
+    return request<CommunityPoll>(`/polls/${encodeURIComponent(pollId)}`, { auth: true });
+  },
+
+  // Community Chat
+  async listCommunityChats(communityId: string): Promise<{ chats: CommunityChat[] }> {
+    return request<{ chats: CommunityChat[] }>(
+      `/communities/${encodeURIComponent(communityId)}/chats`,
+      { auth: true },
+    );
+  },
+
+  async getCommunityChat(chatId: string): Promise<CommunityChat> {
+    return request<CommunityChat>(`/chats/${encodeURIComponent(chatId)}`, { auth: true });
+  },
+
+  async sendCommunityChatMessage(
+    chatId: string,
+    payload: { content?: string; mediaId?: string; clientMessageId?: string },
+  ): Promise<CommunityChatMessage> {
+    return request<CommunityChatMessage>(`/chats/${encodeURIComponent(chatId)}/messages`, {
+      method: 'POST',
+      auth: true,
+      body: payload,
+    });
+  },
+
+  async listCommunityChatMessages(
+    chatId: string,
+    params: { limit?: number; before?: string } = {},
+  ): Promise<{ messages: CommunityChatMessage[]; nextCursor: string | null }> {
+    const search = new URLSearchParams();
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.before) search.set('before', params.before);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return request<{ messages: CommunityChatMessage[]; nextCursor: string | null }>(
+      `/chats/${encodeURIComponent(chatId)}/messages${suffix}`,
+      { auth: true },
+    );
+  },
+
+  async markCommunityChatRead(
+    chatId: string,
+    messageId?: string,
+  ): Promise<{ chatId: string; upToMessageId: string | null; updatedCount: number }> {
+    return request(`/chats/${encodeURIComponent(chatId)}/read`, {
+      method: 'POST',
+      auth: true,
+      body: messageId ? { messageId } : {},
     });
   },
 };

@@ -159,6 +159,7 @@ model Post {
   likeCount   Int      @default(0)
   commentCount Int     @default(0)
   isTrending  Boolean  @default(false)
+  isPinned    Boolean  @default(false) // Phase 10: community post pinning
   deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -168,6 +169,7 @@ model Post {
   likes       Like[]   @relation("PostLikes")
   comments    Comment[] @relation("PostComments")
   mediaItems  PostMedia[] @relation("PostMediaItems")
+  poll        Poll?    @relation("PostPoll")
 
   @@index([visibility, createdAt])
   @@index([authorId, createdAt])
@@ -349,12 +351,14 @@ model Community {
   postCount   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  
+  deletedAt   DateTime? // Phase 10: soft delete
+
   owner    User            @relation(fields: [ownerId], references: [id])
   members  CommunityMember[]
   posts    Post[]
   chat     CommunityChat?
   guardians CommunityGuardian[]
+  joinRequests CommunityJoinRequest[]
 }
 
 model CommunityMember {
@@ -363,6 +367,7 @@ model CommunityMember {
   userId    String
   role      MemberRole @default(MEMBER)
   joinedAt  DateTime @default(now())
+  mutedUntil DateTime? // Phase 10: community-specific mute (separate from global suspension)
   
   community Community @relation(fields: [communityId], references: [id])
   user      User    @relation(fields: [userId], references: [id])
@@ -396,6 +401,69 @@ model CommunityChat {
   
   community Community @relation(fields: [communityId], references: [id])
   chat      Chat     @relation(fields: [chatId], references: [id])
+}
+
+// Phase 10: Communities - Polls, Join Requests
+model Poll {
+  id        String   @id @default(uuid())
+  postId    String   @unique
+  question  String
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post      Post     @relation("PostPoll", fields: [postId], references: [id], onDelete: Cascade)
+  options   PollOption[]
+}
+
+model PollOption {
+  id        String   @id @default(uuid())
+  pollId    String
+  text      String
+  sortOrder Int      @default(0)
+  voteCount Int      @default(0)
+  
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes     PollVote[]
+  
+  @@index([pollId])
+}
+
+model PollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  userId    String
+  createdAt DateTime @default(now())
+  
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  
+  @@unique([pollId, userId])
+  @@index([optionId])
+}
+
+enum CommunityJoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model CommunityJoinRequest {
+  id           String                   @id @default(uuid())
+  communityId  String
+  userId       String
+  status       CommunityJoinRequestStatus @default(PENDING)
+  requestedAt  DateTime                 @default(now())
+  reviewedAt   DateTime?
+  reviewedBy   String?
+  
+  community    Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([communityId, userId])
+  @@index([communityId, status])
 }
 
 // Moderation

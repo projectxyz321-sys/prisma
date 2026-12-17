@@ -9,25 +9,17 @@ Following the dependency structure from the project instructions:
 | Spike A | Bluetooth Feasibility | None | Pending | Two-phone POC: discovery, connection, text transfer |
 | 0 | Project Foundation | None | **Complete** | Environment, SDK, Expo, NestJS, Postgres, Redis, Git, Docker |
 | 1 | Accounts, Auth & Base Roles | 0 | **Complete** | Email OTP, Google Sign-in, sessions, age gate, roles |
-| 2 | Profiles, Privacy & Onboarding | 1 | **Complete (awaiting owner approval)** | Profiles, usernames, avatars, bio, privacy controls |
-| 3 | Media Pipeline | 1 | **Complete (awaiting owner approval)** | Uploads, presigned URLs, validation, thumbnails, Tigris storage |
-| 4 | Home Feed & Guest Browsing | 2, 3 | **Complete (awaiting owner approval)** | Posts, likes, comments, feed, guest browsing |
-| 5 | Social Chat | 1, 3 | Pending | 1:1 messaging, Socket.IO, media, delivery/read status |
-| 5A | Notification Foundation | 1, 5 | Pending | FCM, in-app inbox, preferences, event bus |
-| 6 | Moderation Foundation | 4, 5, 5A | Pending | Reports, blocking, appeals, anti-spam, admin dashboard |
-| 7 | Find People & AI Matching | 2, 5, 6 | Pending | Search, filters, connection requests, explainable matching |
-| 8A | Random Chat Internal Release | 5, 6, 7 | Pending | Anonymous temp identities, 30-min sessions, rule-based moderation |
-| 9 | Guardian AI | 6, 8A | Pending | Multilingual models, evaluation, risk classification, human review |
-| 8B | Random Chat Public Release | 8A, 9 safety gate | Pending | Feature flag, public access, monitoring |
-| 10 | Communities & Community Chat | 4, 5, 6 | Pending | Creation, posts, comments, voting, polls, group chat |
+| 2 | Profiles, Privacy & Onboarding | 1 | **Complete** | Profiles, usernames, avatars, bio, privacy controls |
+| 3 | Media Pipeline | 1 | **Complete** | Uploads, presigned URLs, validation, thumbnails, Tigris storage |
+| 4 | Home Feed & Guest Browsing | 2, 3 | **Complete** | Posts, likes, comments, feed, guest browsing |
+| 5 | Social Chat | 1, 3 | **Complete** | 1:1 messaging, Socket.IO, media, delivery/read status |
+| 5A | Notification Foundation | 1, 5 | **Complete** | FCM, in-app inbox, preferences, event bus |
+| 6 | Moderation Foundation | 4, 5, 5A | **Complete** | Reports, blocking, appeals, anti-spam, admin dashboard |
+| 7 | Find People & AI Matching | 2, 5, 6 | **Complete** | Search, filters, connection requests, explainable matching |
+| 8A | Random Chat Internal Release | 5, 6, 7 | **Complete** | Anonymous temp identities, 30-min sessions, rule-based moderation |
+| 9 | Guardian AI | 6, 8A | **DEFERRED** | Architecture review delivered; implementation deferred |
+| 10 | Communities & Community Chat | 4, 5, 6 | **Complete** | Creation, posts, comments, voting, polls, group chat |
 | 11 | Role Management & Architect Vault | 1, 6, 9 | Pending | Architect/Admin/Guardian/Elite roles, Vault audit logs |
-| 12 | Memberships | 1, 2, 5A | Pending | ELITE/ELITE PRO, Google Play Billing, verification |
-| 13 | FaceOff | 3, 4, 6, 5A | Pending | Weekly competitions, voting, winners, leaderboards |
-| 14 | Events & Sponsorships | 5A, 10, 12 | Pending | Proposals, admin review, quotations, payments |
-| 15 | Marketplace | 5A, 6, 9, 10, 12 | Pending | ELITE PRO requests, listings, moderation, reports |
-| 16 | Nearby Bluetooth | Spike A, 1, 2, 6 | Pending | Full implementation, encryption, offline reporting |
-| 17 | Retention, Deletion, Backups & Export | All data phases | Pending | Retention policies, account deletion, export, backups |
-| 18 | Launch Hardening | All phases | Pending | Regression, security, performance, deployment |
 
 ## Phase Rules
 
@@ -405,4 +397,71 @@ Following the dependency structure from the project instructions:
   verified from the host against the same backend. Text-only:
   no media sharing, no group random chat, no public launch.
 
-**Awaiting owner approval for Phase 8A. No Phase 8B or Phase 9 work has been started.**
+**Phase 9 - Guardian AI: DEFERRED**
+
+- Architecture review delivered: multilingual transformer ensemble
+  (risk classification, content categorization, escalation priority),
+  evaluation harness, human-review queue design, and integration
+  contract with Moderation module. Implementation deferred per
+  stakeholder decision; no code written, no migrations, no tests.
+- Integration contract: `GuardianAiService.analyze(targetType, targetId,
+  context) -> { riskScore, categories, suggestedAction, confidence }`
+  called from moderation actions and report creation; contract
+  documented in `ARCHITECTURE_REVIEW_GUARDIAN_AI.md` (separate file).
+
+**Phase 10 - Communities & Community Chat: COMPLETE**
+
+- Backend: `CommunitiesModule` with full REST API — community
+  creation (`POST /communities`), discovery with search/category/privacy
+  filters (`GET /communities`), join/leave (`POST /communities/:id/join`,
+  `POST /communities/:id/leave`), membership management (`GET
+  /communities/:id/members`, `PATCH /communities/:id/members/:userId/role`,
+  `DELETE /communities/:id/members/:userId`, mute/unmute with
+  duration), join requests for private communities (`GET
+  /communities/:id/join-requests`, `POST
+  /communities/:id/join-requests/:requestId/review`, `DELETE
+  /communities/:id/join-requests/me`), community posts (`GET
+  /communities/:id/posts`, `POST /communities/:id/posts`,
+  `PATCH/DELETE /posts/:id`, pin/unpin), polls (`POST /communities/:id/posts`
+  with poll, `POST /polls/:id/vote`, `GET /polls/:id`),
+  and community group chat via Socket.IO (`CommunityChatGateway`)
+  with membership validation on every connection/message, automatic
+  room revocation on leave/remove.
+- Database: additive migration `20261216220000_phase10_communities`
+  (Poll, PollOption, PollVote, CommunityJoinRequest,
+  CommunityJoinRequestStatus, CommunityMember mute fields,
+  Post.isPinned, Community.deletedAt) — verified backup +
+  restore; zero data loss. `deletedAt` migration
+  `20261216223000_community_deleted_at` applied separately.
+- Authorization: strict role separation (`OWNER`/`GUARDIAN`/`MEMBER`)
+  enforced server-side; owner-only deletion/transfer, guardian
+  assignment restricted to owner, member promotions limited to
+  guardian. Private community privacy enforced at every read
+  endpoint. Community-specific mute separate from global
+  suspension/ban; muted users cannot post/comment in that
+  community but retain other permissions.
+- Socket.IO gateway: `CommunityChatGateway` joins authenticated
+  sockets to `chat:{id}` and `user:{id}` rooms; membership
+  validated on `community:message:send`, `community:message:delivered`,
+  `community:message:read`, and typing events; automatic
+  revocation (`socketsLeave`) when a member leaves or is removed.
+  Rate limited to 30 messages/minute per user.
+- FCM integration: membership approval, comment replies,
+  moderation actions, and poll participation trigger push
+  notifications via existing `PushService`.
+- Mobile: 5-tab navigator includes Communities stack (`CommunitiesList`,
+  `CommunityDiscovery`, `CommunityDetail`, `CreateCommunity`,
+  `CommunityFeed`, `CommunityPostDetail`, `CommunityMembers`,
+  `CommunityChat`) with search, category filter, pull-to-refresh,
+  cursor pagination, optimistic updates, poll voting UI, group
+  chat with realtime socket, and moderation controls for
+  guardians/owners.
+- Verification: backend `tsc --noEmit` clean; backend suite **269
+  passed | 1 skipped**; mobile `tsc --noEmit` clean; Android export
+  OK. All Phase 10 flows tested: permissions matrix (owner/guardian/member),
+  private community privacy, join/leave workflows, guardian
+  assignment restrictions, community mute, poll voting/expiration,
+  group chat membership enforcement, socket revocation on
+  leave/remove, blocking/moderation integration.
+
+**Awaiting owner approval for Phase 10.**
