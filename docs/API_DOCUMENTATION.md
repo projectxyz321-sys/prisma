@@ -501,6 +501,41 @@ Namespace: default Socket.IO. Membership validated on every event.
 **FCM Notifications**
 Join request approved, comment reply on own post, moderation action on own content, poll participation → push via `PushService` (offline-only, respects prefs, prunes invalid tokens).
 
+### Role Management & Architect Vault (Phase 11, backend)
+
+All endpoints require a valid access token. Role changes and Vault access are audited; role changes bump the target's `tokenVersion`.
+
+#### Admin Role Management (M2) — ADMIN or ARCHITECT
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/admin/users?search=&role=&status=&limit=&cursor=` | List user summaries (offset pagination) | ADMIN/ARCHITECT |
+| GET | `/admin/users/:id` | User detail (profile, community memberships, active restrictions; no role-change history) | ADMIN/ARCHITECT |
+| PATCH | `/admin/users/:id/role` | Change global role (`{role, reason?, expiresAt?}`); ADMIN cannot assign/modify ADMIN/ARCHITECT; self/no-op changes and removing the last ARCHITECT are rejected | ADMIN/ARCHITECT |
+
+- Every role change bumps the target's `tokenVersion` and writes `GlobalRoleChange`, `AuditLog`, and `SecurityEvent` atomically. Errors: `400` invalid input/expiry, `403` insufficient role/target protection, `404` user not found, `409` self/no-op/last ARCHITECT.
+- `GET /admin/users` and `/admin/users/:id` do not expose Vault/role-change history; that is ARCHITECT-only.
+
+#### Architect Vault (M3) — ARCHITECT only
+
+All Vault routes require the current DB role `ARCHITECT` (enforced by `JwtAuthGuard` → `VaultArchitectGuard` → `RolesGuard`, with a service-level re-check). Other roles receive `403` and produce a `VAULT_ACCESS_DENIED` audit/security event. Every Vault read also writes a `VAULT_ACCESS` audit/security event.
+
+| Method | Endpoint | Description | Success |
+|--------|----------|-------------|---------|
+| GET | `/vault/audit-logs?actorId=&action=&targetType=&targetId=&from=&to=&limit=&cursor=` | List audit history (offset pagination) | 200 |
+| GET | `/vault/security-events?eventType=&actorId=&targetId=&deviceId=&from=&to=&limit=&cursor=` | List security events (offset pagination) | 200 |
+| GET | `/vault/role-changes?actorId=&targetId=&fromRole=&toRole=&from=&to=&limit=&cursor=` | List global role changes (offset pagination) | 200 |
+| GET | `/vault/restrictions?userId=&isActive=&ipAddress=&deviceId=&createdBy=&from=&to=&limit=&cursor=` | List IP/device restrictions (offset pagination) | 200 |
+| POST | `/vault/restrictions` | Create restriction (`ipAddress?`/`deviceId?`/`userId?` — at least one; `reason`; optional future `expiresAt`) | 201 |
+| POST | `/vault/restrictions/:id/revoke` | Revoke an active restriction (`{reason}`) | 200 |
+| GET | `/vault/users/:id/security-file?limit=` | Curated security case file for a user | 200 |
+
+- Pagination: offset-based opaque cursor (`{ offset }`, base64url), default 20, max 100 (case file default 25). Invalid cursor/date filter → `400`. This is offset pagination, not keyset: deep pages can be slower and results can shift under concurrent writes (known limitation).
+- Restrictions: at least one target (`ipAddress`/`deviceId`/`userId`), non-blank `reason` (max 500), optional future `expiresAt`. Missing target user → `404`, malformed IDs → `404`, blank reason → `400`, already-revoked → `409`. Create/revoke writes the restriction plus `VAULT_ACCESS` and `VAULT_RESTRICTION_CREATE`/`VAULT_RESTRICTION_REVOKE` audit/security events atomically.
+- Case file exclusions: email, tokens, sessions, device tokens, message content, and profile content. It includes a curated profile summary, counts, and recent audit/security/role-change/restriction records bounded by `limit`.
+- Audit/security history is append-only; there are no update/delete endpoints. `GlobalRoleChange` has no foreign keys so history survives user deletion. Security events are retained 2 years.
+- Vault errors: `400` invalid cursor/filter/blank reason/past expiry, `403` non-ARCHITECT, `404` unknown user/restriction/malformed ID, `409` already revoked.
+
 ### Subscriptions
 
 | Method | Endpoint | Description | Auth |

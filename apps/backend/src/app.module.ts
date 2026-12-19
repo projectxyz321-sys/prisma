@@ -13,6 +13,8 @@ import { DevicesModule } from './devices/devices.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { RandomChatModule } from './random-chat/random-chat.module.js';
 import { CommunitiesModule } from './communities/communities.module.js';
+import { AdminModule } from './admin/admin.module.js';
+import { VaultModule } from './vault/vault.module.js';
 
 @Module({
   imports: [
@@ -27,6 +29,8 @@ import { CommunitiesModule } from './communities/communities.module.js';
     ModerationModule,
     RandomChatModule,
     CommunitiesModule,
+    AdminModule,
+    VaultModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

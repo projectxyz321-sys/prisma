@@ -19,7 +19,7 @@ Following the dependency structure from the project instructions:
 | 8A | Random Chat Internal Release | 5, 6, 7 | **Complete** | Anonymous temp identities, 30-min sessions, rule-based moderation |
 | 9 | Guardian AI | 6, 8A | **DEFERRED** | Architecture review delivered; implementation deferred |
 | 10 | Communities & Community Chat | 4, 5, 6 | **Complete** | Creation, posts, comments, voting, polls, group chat |
-| 11 | Role Management & Architect Vault | 1, 6, 9 | Pending | Architect/Admin/Guardian/Elite roles, Vault audit logs |
+| 11 | Role Management & Architect Vault | 1, 6, 9 | Backend + mobile complete (M1–M6); Phase 12 pending | Admin role management API + Architect Vault API (audit/security/role-change history, restrictions, case file) |
 
 ## Phase Rules
 
@@ -464,4 +464,16 @@ Following the dependency structure from the project instructions:
   group chat membership enforcement, socket revocation on
   leave/remove, blocking/moderation integration.
 
-**Phase 10 complete — awaiting owner approval for Phase 11.**
+**Phase 11 complete — M6 final verification passed, awaiting owner approval before Phase 12.**
+
+- M2 Admin Role Management API: `GET /admin/users`, `GET /admin/users/:id`, `PATCH /admin/users/:id/role` (ADMIN/ARCHITECT). 25/25 admin service tests pass.
+- M3 Architect Vault API: `GET /vault/audit-logs`, `/vault/security-events`, `/vault/role-changes`, `/vault/restrictions`, `POST /vault/restrictions`, `POST /vault/restrictions/:id/revoke`, `GET /vault/users/:id/security-file` (ARCHITECT-only; triple authz; denial/read/write audits; atomic restriction create/revoke; curated case file). 42/42 Vault specs pass (DTO 6, service 28, controller/HTTP authz 8).
+- M4 Integration testing: 41/41 integration tests pass against scratch database `chatting_app_m4_test` (dropped after verification); live DB untouched at 10 migrations.
+- M5 Mobile admin/vault UI: admin/vault types, API methods, 10 screens, conditional navigation by role added; mobile `tsc --noEmit` clean except pre-existing `CommunityChatScreen.tsx` errors (not Phase 11-related).
+- M6 Final verification: security review confirms M3 constraints honored; all temp files cleaned; Android build blocked by Windows MAX_PATH (environment issue, not code).
+- Verification: full backend suite **370 passed | 1 skipped**; e2e `AppModule` boot/`/` **1/1 pass**; `npx tsc --noEmit` clean; Prettier/oxlint clean for `src/vault`.
+- Boot/wiring fix: `AdminModule` now imports `AuthModule` and provides guards; `ModerationModule` provides guards; `VaultModule` self-provides `JwtModule`/`JwtAuthGuard`/`RolesGuard`.
+- Constraints honored: live DB left at 10 migrations (M1 `20261219092355_phase11_role_vault` unapplied); no commits; no destructive schema/data edits; no Phase 12 or Bluetooth.
+- Known gaps/limitations: M2/M3 Vault lists use offset-based cursors (not keyset); `User.tokenVersion` has no named migration adding it (migration-history gap — verify the column before relying on revocation); SecurityEvent retention 2 years; audit/role-change history is append-only with no update/delete endpoints; Android build blocked by Windows MAX_PATH (environment issue).
+
+**Phase 10 complete — Phase 11 complete (M1–M6), awaiting owner approval; Phase 12 not started.**

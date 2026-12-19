@@ -120,6 +120,9 @@ model Profile {
   membershipExpiresAt DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([membershipExpiresAt])
+
   user          User     @relation("UserProfile", fields: [userId], references: [id], onDelete: Cascade)
   avatarMedia   Media?   @relation("ProfileAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
 }
@@ -777,6 +780,9 @@ model SecurityEvent {
   deviceId    String?
   details     Json?
   createdAt   DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([targetId, createdAt])
 }
 
 model IPDeviceRestriction {
@@ -791,6 +797,10 @@ model IPDeviceRestriction {
   expiresAt   DateTime?
   revokedBy   String?
   revokedAt   DateTime?
+
+  @@index([userId, isActive])
+  @@index([ipAddress])
+  @@index([deviceId])
 }
 
 model AuditLog {
@@ -802,6 +812,28 @@ model AuditLog {
   details     Json?
   ipAddress   String?
   createdAt   DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@index([action, createdAt])
+}
+
+model GlobalRoleChange {
+  id           String   @id @default(uuid())
+  actorId      String
+  actorRole    UserRole
+  targetUserId String
+  fromRole     UserRole
+  toRole       UserRole
+  reason       String
+  metadata     Json?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
 }
 
 // Nearby Bluetooth (temporary, no server history)

@@ -52,6 +52,20 @@
 | ADMIN | Yes | Yes | Yes | Yes | No |
 | ARCHITECT | Yes | Yes | Yes | Yes | Yes |
 
+Only `ARCHITECT` can access the Architect Vault. `ADMIN`, `GUARDIAN`, `ELITE`, `ELITE_PRO`, and `USER` receive `403` on every `/vault/*` route and cannot read or write Vault data.
+
+## Architect Vault (Phase 11 M3)
+
+- Access is `ARCHITECT`-only. Enforcement is tripled: `JwtAuthGuard` → `VaultArchitectGuard` (re-reads the current DB role and active/banned state, writing a denial audit on rejection) → `RolesGuard` (`@Roles(ARCHITECT)`); the service re-asserts the role before any query.
+- Every Vault read writes an `AuditLog` (`VAULT_ACCESS`) and `SecurityEvent` (`VAULT_ACCESS`) with operation/filters/result/user agent. Denied attempts write `VAULT_ACCESS_DENIED` to both. Restriction create/revoke additionally writes `VAULT_RESTRICTION_CREATE`/`VAULT_RESTRICTION_REVOKE` in the same Prisma transaction as the data change.
+- Audit/security history is append-only: there are no update/delete endpoints. `GlobalRoleChange` and `AuditLog` have no foreign keys so history survives user deletion.
+- The security case file is curated: profile summary, counts, and recent audit/security/role-change/restriction records. It excludes email, tokens, sessions, device tokens, message content, and profile content.
+- Restrictions require at least one of `ipAddress`/`deviceId`/`userId`, a non-blank reason, and an optional future `expiresAt`; missing users return `404`, malformed IDs `404`, and revoking an already-revoked restriction returns `409`. Such failures are audited where applicable.
+- Security events are retained 2 years. Audit/role-change history is retained per policy (no deletion endpoint).
+- **Offset pagination:** Vault list endpoints use offset-based cursors (`{ offset }`, base64url), default 20 / max 100, not keyset pagination. Deep pages can be slower and results can shift under writes; this is a known limitation, not a stability guarantee.
+- **Migration-history gap:** `User.tokenVersion` is enforced by `JwtAuthGuard` but no named migration in `prisma/migrations` adds it. Verify the column exists (and align migrations) before depending on logout-all/role-change token revocation in any environment; do not reset migration history.
+- **Production risks:** no audit hashing/Merkle tree or external WORM storage yet (tamper-evidence is operational/access-based, not cryptographic); no Vault-specific rate limiting beyond global limits; case-file aggregation is not cached. Restrict Vault access by network/SSO where possible.
+
 ## Data Privacy
 
 - **Date of birth:** Not stored as full DOB; only derived `is18Plus` and `birthYear`
@@ -64,16 +78,18 @@
 
 - All moderation actions logged with actor, target, timestamp
 - All admin actions logged
-- All Vault access logged
-- IP/device restriction history maintained
-- Tamper-evident audit history in Architect Vault
+- All Vault access logged (`VAULT_ACCESS` reads, `VAULT_ACCESS_DENIED` rejections, and `VAULT_RESTRICTION_CREATE`/`_REVOKE` writes), with operation/filters/result/user agent
+- IP/device restriction history maintained (`IPDeviceRestriction` + restriction audit events)
+- Tamper-evident audit history in Architect Vault (append-only; no hashing/WORM yet — see production risks)
 
 ## Security Testing Checklist
 
-- [ ] Unauthorized access to protected endpoints
-- [ ] Role escalation attempts (USER → ADMIN)
+- [x] Unauthorized access to protected endpoints
+- [x] Role escalation attempts (USER → ADMIN) and non-ARCHITECT Vault access (all non-architect roles receive 403 with denial audits)
+- [x] Session security (refresh token rotation, logout, logout-all tokenVersion revocation)
 - [ ] API abuse and rate limit enforcement
 - [ ] File upload validation (malicious files, wrong MIME types)
-- [x] Session security (refresh token rotation, logout, logout-all tokenVersion revocation)
 - [ ] OTP rate limiting
 - [ ] SQL injection protection
+- [ ] Vault audit tamper-evidence (hash chain / external WORM storage)
+- [ ] Vault-specific rate limiting and deep-page/offset-pagination abuse controls

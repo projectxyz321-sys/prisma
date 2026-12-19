@@ -1,4 +1,11 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException, HttpException, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -16,7 +23,9 @@ export class JwtAuthGuard implements CanActivate {
     const authHeader = request.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing or invalid authorization header.');
+      throw new UnauthorizedException(
+        'Missing or invalid authorization header.',
+      );
     }
 
     const token = authHeader.substring(7);
@@ -46,11 +55,20 @@ export class JwtAuthGuard implements CanActivate {
       }
       if (user.restrictedUntil && user.restrictedUntil > now) {
         const method = ((request as any).method ?? 'GET') as string;
-        const url = ((request as any).originalUrl ?? (request as any).url ?? '') as string;
+        const url = ((request as any).originalUrl ??
+          (request as any).url ??
+          '') as string;
         const exempt =
-          url.startsWith('/auth/refresh') || url.startsWith('/auth/logout') || url.startsWith('/devices');
-        if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && !exempt) {
-          throw new ForbiddenException('Account temporarily restricted from posting.');
+          url.startsWith('/auth/refresh') ||
+          url.startsWith('/auth/logout') ||
+          url.startsWith('/devices');
+        if (
+          !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) &&
+          !exempt
+        ) {
+          throw new ForbiddenException(
+            'Account temporarily restricted from posting.',
+          );
         }
       }
 
@@ -62,10 +80,36 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Token has been revoked.');
       }
 
+      // Phase 11 IP/device restrictions: an active, non-expired restriction
+      // matching the caller's user, IP, or device blocks all access.
+      const requestIp = (request as any).ip as string | undefined;
+      const requestDeviceId = (request.headers as any)?.['x-device-id'] as
+        string | undefined;
+      const restriction = await this.prisma.iPDeviceRestriction.findFirst({
+        where: {
+          isActive: true,
+          OR: [
+            { userId: user.id },
+            ...(requestIp ? [{ ipAddress: requestIp }] : []),
+            ...(requestDeviceId ? [{ deviceId: requestDeviceId }] : []),
+          ],
+          AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
+        },
+        select: { id: true },
+      });
+      if (restriction) {
+        throw new ForbiddenException(
+          'Access blocked by an administrator restriction.',
+        );
+      }
+
       // Best-effort last-seen touch (throttled to once per minute) so other
       // users' online/last-seen privacy views stay reasonably fresh.
       try {
-        if (!user.lastSeenAt || Date.now() - new Date(user.lastSeenAt).getTime() > 60_000) {
+        if (
+          !user.lastSeenAt ||
+          Date.now() - new Date(user.lastSeenAt).getTime() > 60_000
+        ) {
           await this.prisma.user.update({
             where: { id: user.id },
             data: { lastSeenAt: new Date() },
