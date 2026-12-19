@@ -102,23 +102,21 @@ function makePrisma() {
   } as any;
 }
 
-function makeGateway() {
+function makeChatRoomService() {
   return {
     revokeUserAccess: vi.fn(),
-    broadcastNewMessage: vi.fn(),
-    broadcastReadStatus: vi.fn(),
   };
 }
 
 describe('CommunitiesService - Phase 10', () => {
   let prisma: ReturnType<typeof makePrisma>;
-  let gateway: ReturnType<typeof makeGateway>;
+  let chatRoomService: ReturnType<typeof makeChatRoomService>;
   let service: CommunitiesService;
 
   beforeEach(() => {
     prisma = makePrisma();
-    gateway = makeGateway();
-    service = new CommunitiesService(prisma, null as any, null as any, null as any, null as any, null as any, gateway as any);
+    chatRoomService = makeChatRoomService();
+    service = new CommunitiesService(prisma, null as any, null as any, null as any, null as any, null as any, chatRoomService as any);
     vi.clearAllMocks();
   });
 
@@ -417,7 +415,7 @@ describe('CommunitiesService - Phase 10', () => {
 
       await service.leaveCommunity('member-1', 'c1');
 
-      expect(gateway.revokeUserAccess).toHaveBeenCalledWith('c1', 'member-1');
+      expect(chatRoomService.revokeUserAccess).toHaveBeenCalledWith('c1', 'member-1');
     });
 
     it('removeMember calls gateway.revokeUserAccess', async () => {
@@ -434,7 +432,7 @@ describe('CommunitiesService - Phase 10', () => {
 
       await service.removeMember('owner-1', 'c1', 'target-1');
 
-      expect(gateway.revokeUserAccess).toHaveBeenCalledWith('c1', 'target-1');
+      expect(chatRoomService.revokeUserAccess).toHaveBeenCalledWith('c1', 'target-1');
     });
 
     it('revokeCommunityChatAccess sets leftAt on chatParticipant', async () => {

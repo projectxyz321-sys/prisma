@@ -12,7 +12,7 @@ import { BlocksService } from '../moderation/blocks.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { ReportsService } from '../moderation/reports.service.js';
 import { PushService } from '../devices/push.service.js';
-import { CommunityChatGateway } from './community-chat.gateway.js';
+import { CommunityChatRoomService } from './community-chat-room.service.js';
 import {
   CreateCommunityDto,
   CommunityMemberView,
@@ -46,7 +46,7 @@ export class CommunitiesService {
     private readonly moderationService: ModerationService,
     private readonly reportsService: ReportsService,
     @Optional() private readonly pushService?: PushService,
-    @Optional() private readonly communityChatGateway?: CommunityChatGateway,
+    @Optional() private readonly communityChatRoomService?: CommunityChatRoomService,
   ) {}
 
   // =========================================================================
@@ -411,7 +411,7 @@ export class CommunitiesService {
       });
       await this.revokeCommunityChatAccess(tx, communityId, userId);
     });
-    this.communityChatGateway?.revokeUserAccess(communityId, userId);
+    this.communityChatRoomService?.revokeUserAccess(communityId, userId);
     return { left: true };
   }
 
@@ -554,7 +554,7 @@ export class CommunitiesService {
       });
       await this.revokeCommunityChatAccess(tx, communityId, targetUserId);
     });
-    this.communityChatGateway?.revokeUserAccess(communityId, targetUserId);
+    this.communityChatRoomService?.revokeUserAccess(communityId, targetUserId);
     return { removed: true };
   }
 

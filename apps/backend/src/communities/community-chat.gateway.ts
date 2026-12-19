@@ -16,6 +16,7 @@ import { PrismaService } from '../common/prisma/prisma.service.js';
 import { getAllowedCorsOrigins } from '../common/config/cors-origins.js';
 import { RedisService } from '../redis/redis.service.js';
 import { CommunitiesService } from './communities.service.js';
+import { CommunityChatRoomService } from './community-chat-room.service.js';
 
 const SEND_RATE_LIMIT_PER_MINUTE = 30;
 const MAX_CLIENT_MESSAGE_ID_LENGTH = 100;
@@ -27,7 +28,6 @@ const TYPING_MIN_INTERVAL_MS = 400;
 @Injectable()
 export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
   private readonly logger = new Logger(CommunityChatGateway.name);
-  private readonly socketsByUser = new Map<string, Set<string>>();
   private readonly lastTypingAtBySocket = new Map<string, number>();
 
   @WebSocketServer()
@@ -36,6 +36,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
   constructor(
     private readonly prisma: PrismaService,
     private readonly communitiesService: CommunitiesService,
+    private readonly chatRoomService: CommunityChatRoomService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly redis: RedisService,
@@ -46,6 +47,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
   }
 
   afterInit(server: Server): void {
+    this.chatRoomService.setServer(server);
     server.use(async (socket: Socket, next: (err?: Error) => void) => {
       const userId = await this.authenticate(socket);
       if (!userId) {
@@ -67,7 +69,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
     }
 
     (client.data as any).userId = userId;
-    this.trackSocket(userId, client.id);
+    this.chatRoomService.trackSocket(userId, client.id);
     client.join(this.userRoom(userId));
 
     try {
@@ -86,7 +88,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
     if (!userId) {
       return;
     }
-    const wasLast = this.untrackSocket(userId, client.id);
+    const wasLast = this.chatRoomService.untrackSocket(userId, client.id);
     if (!wasLast) {
       return;
     }
@@ -220,7 +222,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
     try {
       const participantIds = await this.getCommunityChatParticipantIds(payload.chatId, userId);
       for (const participantId of participantIds) {
-        this.emitToUser(participantId, 'community:typing', {
+        this.chatRoomService.emitToUser(participantId, 'community:typing', {
           chatId: payload.chatId,
           userId,
           isTyping: payload.isTyping === true,
@@ -240,16 +242,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
   }
 
   revokeUserAccess(chatId: string, userId: string): void {
-    if (!this.server) {
-      return;
-    }
-    const socketIds = this.socketsByUser.get(userId);
-    if (!socketIds) {
-      return;
-    }
-    for (const socketId of socketIds) {
-      this.server.in(socketId).socketsLeave(this.chatRoom(chatId));
-    }
+    this.chatRoomService.revokeUserAccess(chatId, userId);
   }
 
   private async emitNewMessage(message: any, senderId: string): Promise<void> {
@@ -260,7 +253,7 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
 
     const recipientIds = await this.getCommunityChatParticipantIds(message.chatId, senderId);
     for (const recipientId of recipientIds) {
-      const isOnline = await this.isUserOnline(recipientId);
+      const isOnline = await this.chatRoomService.isUserOnline(recipientId);
       if (isOnline) {
         const transition = await this.communitiesService.markCommunityChatDeliveredSystem(message.id, recipientId);
         if (transition.changed) {
@@ -346,44 +339,11 @@ export class CommunityChatGateway implements OnGatewayInit, OnGatewayConnection,
     return rows.map((row) => row.userId);
   }
 
-  private isUserOnline(userId: string): boolean {
-    return (this.socketsByUser.get(userId)?.size ?? 0) > 0;
-  }
-
-  private emitToUser(userId: string, event: string, payload: unknown): void {
-    if (!this.server) {
-      return;
-    }
-    this.server.to(this.userRoom(userId)).emit(event, payload);
-  }
-
   private userRoom(userId: string): string {
     return `user:${userId}`;
   }
 
   private chatRoom(chatId: string): string {
     return `chat:${chatId}`;
-  }
-
-  private trackSocket(userId: string, socketId: string): void {
-    let sockets = this.socketsByUser.get(userId);
-    if (!sockets) {
-      sockets = new Set<string>();
-      this.socketsByUser.set(userId, sockets);
-    }
-    sockets.add(socketId);
-  }
-
-  private untrackSocket(userId: string, socketId: string): boolean {
-    const sockets = this.socketsByUser.get(userId);
-    if (!sockets) {
-      return true;
-    }
-    sockets.delete(socketId);
-    if (sockets.size > 0) {
-      return false;
-    }
-    this.socketsByUser.delete(userId);
-    return true;
   }
 }
