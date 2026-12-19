@@ -1,3 +1,10 @@
+-- Create UserRole enum type (required by GlobalRoleChange table; idempotent)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'UserRole') THEN
+    CREATE TYPE "UserRole" AS ENUM ('USER', 'ELITE', 'ELITE_PRO', 'GUARDIAN', 'ADMIN', 'ARCHITECT');
+  END IF;
+END $$;
+
 -- CreateTable
 CREATE TABLE "GlobalRoleChange" (
     "id" TEXT NOT NULL,
@@ -24,30 +31,27 @@ CREATE INDEX "GlobalRoleChange_actorId_createdAt_idx" ON "GlobalRoleChange"("act
 -- CreateIndex
 CREATE INDEX "GlobalRoleChange_createdAt_idx" ON "GlobalRoleChange"("createdAt");
 
--- CreateIndex
-CREATE INDEX "Profile_membershipExpiresAt_idx" ON "Profile"("membershipExpiresAt");
+-- CreateIndex (existing tables — idempotent)
+CREATE INDEX IF NOT EXISTS "SecurityEvent_eventType_createdAt_idx" ON "SecurityEvent"("eventType", "createdAt");
 
 -- CreateIndex
-CREATE INDEX "SecurityEvent_eventType_createdAt_idx" ON "SecurityEvent"("eventType", "createdAt");
+CREATE INDEX IF NOT EXISTS "SecurityEvent_targetId_createdAt_idx" ON "SecurityEvent"("targetId", "createdAt");
 
 -- CreateIndex
-CREATE INDEX "SecurityEvent_targetId_createdAt_idx" ON "SecurityEvent"("targetId", "createdAt");
+CREATE INDEX IF NOT EXISTS "IPDeviceRestriction_userId_isActive_idx" ON "IPDeviceRestriction"("userId", "isActive");
 
 -- CreateIndex
-CREATE INDEX "IPDeviceRestriction_userId_isActive_idx" ON "IPDeviceRestriction"("userId", "isActive");
+CREATE INDEX IF NOT EXISTS "IPDeviceRestriction_ipAddress_idx" ON "IPDeviceRestriction"("ipAddress");
 
 -- CreateIndex
-CREATE INDEX "IPDeviceRestriction_ipAddress_idx" ON "IPDeviceRestriction"("ipAddress");
+CREATE INDEX IF NOT EXISTS "IPDeviceRestriction_deviceId_idx" ON "IPDeviceRestriction"("deviceId");
 
 -- CreateIndex
-CREATE INDEX "IPDeviceRestriction_deviceId_idx" ON "IPDeviceRestriction"("deviceId");
+CREATE INDEX IF NOT EXISTS "AuditLog_actorId_createdAt_idx" ON "AuditLog"("actorId", "createdAt");
 
 -- CreateIndex
-CREATE INDEX "AuditLog_actorId_createdAt_idx" ON "AuditLog"("actorId", "createdAt");
+CREATE INDEX IF NOT EXISTS "AuditLog_targetType_targetId_createdAt_idx" ON "AuditLog"("targetType", "targetId", "createdAt");
 
 -- CreateIndex
-CREATE INDEX "AuditLog_targetType_targetId_createdAt_idx" ON "AuditLog"("targetType", "targetId", "createdAt");
-
--- CreateIndex
-CREATE INDEX "AuditLog_action_createdAt_idx" ON "AuditLog"("action", "createdAt");
+CREATE INDEX IF NOT EXISTS "AuditLog_action_createdAt_idx" ON "AuditLog"("action", "createdAt");
 

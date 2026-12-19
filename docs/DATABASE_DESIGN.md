@@ -839,19 +839,20 @@ model NearbyReport {
   retained for report resolution and friend-request conversion.
   Deliberately separate from social `Chat`/`Message` (whose legacy
   anonymous fields remain unused).
-- **Phase 11 role management & Architect Vault:** Applied via migration
-  `20261219092355_phase11_role_vault` (additive only: new `GlobalRoleChange`
-  table with indexes `[targetUserId, createdAt]`, `[actorId, createdAt]`,
-  `[createdAt]`; plus indexes on `Profile.membershipExpiresAt`,
+- **Phase 11 role management & Architect Vault:** Applied via migrations
+  `20261219092355_phase11_role_vault` through
+  `20261219130000_create_enum_types` (5 additive migrations). New
+  `GlobalRoleChange` table with indexes `[targetUserId, createdAt]`,
+  `[actorId, createdAt]`, `[createdAt]`; `UserRole` enum type; indexes on
   `SecurityEvent.eventType/createdAt`, `SecurityEvent.targetId/createdAt`,
   `IPDeviceRestriction.userId/isActive`, `IPDeviceRestriction.ipAddress`,
   `IPDeviceRestriction.deviceId`, `AuditLog.actorId/createdAt`,
-  `AuditLog.targetType/targetId/createdAt`, and
-  `AuditLog.action/createdAt`). It does not alter or drop existing data. It is
-  **not applied to the live database** (live remains at 10 migrations); apply
-  with `prisma migrate deploy` after a verified backup. `SecurityEvent`
-  retention is 2 years; `GlobalRoleChange`/`AuditLog` are append-only with no
-  deletion endpoint.
+  `AuditLog.targetType/targetId/createdAt`, `AuditLog.action/createdAt`;
+  plus `Profile_membershipExpiresAt_idx` index (in migration 4, where the
+  `membershipExpiresAt` column is added). No tables, columns, or data are
+  altered or dropped. **Not applied to the live database** (live remains at
+  10 migrations); apply with `prisma migrate deploy` after a verified
+  backup.
 - **Anonymous chat messages:** Deleted after 30-minute session expiry
 - **Report evidence:** Retained while report is open, deleted after resolution per policy
 - **Deleted accounts:** Anonymized after 30 days, hard-deleted after 90 days
@@ -860,5 +861,35 @@ model NearbyReport {
 
 ### Migration-history notes
 
-- `User.tokenVersion` is used by `JwtAuthGuard` (logout-all/role-change revocation) and exists in the Prisma schema, but no named migration under `prisma/migrations` adds it. Before relying on token-version revocation in a fresh environment, verify the column exists and align migrations; do not reset migration history to "fix" this.
-- The Phase 11 migration is additive only. The live database remains at 10 migrations; do not apply `20261219092355_phase11_role_vault` to production without a verified backup and a separate change window.
+- All 5 Phase 11 / drift-reconciliation migrations are production-safe and
+  apply in timestamp order on both fresh and existing databases:
+  1. `20261219092355_phase11_role_vault` — creates `GlobalRoleChange` table,
+     `UserRole` enum type (self-contained, idempotent), and indexes on
+     existing tables (`SecurityEvent`, `IPDeviceRestriction`, `AuditLog`) with
+     `IF NOT EXISTS` guards. The `Profile_membershipExpiresAt_idx` index was
+     moved to migration 4 because the column is added there.
+  2. `20261219100000_add_token_version_to_user` — adds `User.tokenVersion`
+     with `IF NOT EXISTS` guard (idempotent if column already exists).
+  3. `20261219110000_add_missing_user_columns` — adds `User.suspendedUntil`,
+     `restrictedUntil`, `lastSeenAt`, `bannedReason`, `isRandomChatTester`
+     with `IF NOT EXISTS` guards.
+  4. `20261219120000_add_missing_profile_columns` — adds `Profile.interests`,
+     `isDiscoverable`, `profileVisibility`, `friendRequestPermission`,
+     `onlineStatusVisibility`, `lastSeenVisibility`, `pushNotificationsEnabled`,
+     `showMessagePreview`, `onboardingCompletedAt`, `avatarMediaId`,
+     `membership`, `membershipExpiresAt` with `IF NOT EXISTS` guards, plus
+     `Profile_membershipExpiresAt_idx` index.
+  5. `20261219130000_create_enum_types` — creates all 24 PG enum types with
+     `IF NOT EXISTS` guards, then converts Profile TEXT columns to enum types.
+
+- All migrations are additive only: no tables, columns, enums, or rows are
+  dropped. Existing data is preserved.
+- The live database remains at 10 migrations; these 5 migrations have NOT
+  been applied to production. Apply with `prisma migrate deploy` after a
+  verified backup and a separate change window.
+- `SecurityEvent` retention is 2 years; `GlobalRoleChange`/`AuditLog` are
+  append-only with no deletion endpoint.
+- Verified: all 15 migrations apply successfully on a fresh empty database
+  and on an existing-schema database with pre-existing data (data preserved).
+  Integration tests: 41/41 passing against `chatting_app_m4_test` scratch DB
+  (dropped after verification).

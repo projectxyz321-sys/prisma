@@ -11,3 +11,6 @@ ALTER TABLE "Profile" ADD COLUMN IF NOT EXISTS "onboardingCompletedAt" TIMESTAMP
 ALTER TABLE "Profile" ADD COLUMN IF NOT EXISTS "avatarMediaId" TEXT;
 ALTER TABLE "Profile" ADD COLUMN IF NOT EXISTS "membership" TEXT NOT NULL DEFAULT 'FREE';
 ALTER TABLE "Profile" ADD COLUMN IF NOT EXISTS "membershipExpiresAt" TIMESTAMP(3);
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "Profile_membershipExpiresAt_idx" ON "Profile"("membershipExpiresAt");
