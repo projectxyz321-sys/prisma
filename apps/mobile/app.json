@@ -12,7 +12,10 @@
     "android": {
       "package": "com.chattingapplication.mobile",
       "googleServicesFile": "./google-services.json",
-      "permissions": ["android.permission.POST_NOTIFICATIONS"],
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -42,6 +45,12 @@
       ],
       "@react-native-firebase/app",
       "@react-native-firebase/messaging"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c791705d-8378-4f89-b244-01540790d04a"
+      }
+    },
+    "owner": "project321"
   }
 }
