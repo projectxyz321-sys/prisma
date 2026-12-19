@@ -29,7 +29,6 @@ android/local.properties
 *.mobileprovision
 *service-account*.json
 credentials*.json
-google-services.json
 
 # Expo
 .expo/
