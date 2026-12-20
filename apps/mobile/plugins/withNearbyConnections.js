@@ -82,7 +82,6 @@ const withNearbyConnectionsNative = (config) => {
 
 const withNearbyConnections = createRunOncePlugin(
   (config) => {
-    config = withNearbyConnectionsNative(config);
     config = withNearbyConnectionsGradle(config);
     config = withNearbyConnectionsManifest(config);
     return config;
