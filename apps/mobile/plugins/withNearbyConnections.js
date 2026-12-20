@@ -1,9 +1,9 @@
-const { createRunOncePlugin, withAndroidManifest, withGradle } = require("expo/config-plugins");
+const { createRunOncePlugin, withAndroidManifest, withAppBuildGradle } = require("expo/config-plugins");
 
 const NEARBY_DEPENDENCY = 'implementation("com.google.android.gms:play-services-nearby:19.1.0")';
 
 const withNearbyConnectionsGradle = (config) => {
-  return withGradle(config, (cfg) => {
+  return withAppBuildGradle(config, (cfg) => {
     const contents = cfg.modResults.contents;
     if (!contents.includes('play-services-nearby')) {
       cfg.modResults.contents = contents.replace(
