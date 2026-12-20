@@ -67,22 +67,20 @@ const withNearbyConnectionsManifest = (config) => {
 
 const withNearbyConnectionsNative = (config) => {
   return withDangerousMod(config, [
-    {
-      platform: "android",
-      modify: async (config) => {
-        const pluginDir = path.dirname(__filename);
-        const srcKotlin = path.join(pluginDir, "native", "NearbyConnectionsModule.kt");
-        const srcConfig = path.join(pluginDir, "native", "expo-module.config.json");
+    "android",
+    async (config) => {
+      const pluginDir = path.dirname(__filename);
+      const srcKotlin = path.join(pluginDir, "native", "NearbyConnectionsModule.kt");
+      const srcConfig = path.join(pluginDir, "native", "expo-module.config.json");
 
-        const projectRoot = config.projectRoot || path.resolve(pluginDir, "..");
-        const destDir = path.join(projectRoot, "android", "app", "src", "main", "java", "com", "chattingapplication", "mobile", "bluetooth");
-        fs.mkdirSync(destDir, { recursive: true });
+      const projectRoot = config.modRequest?.projectRoot || path.resolve(pluginDir, "..");
+      const destDir = path.join(projectRoot, "android", "app", "src", "main", "java", "com", "chattingapplication", "mobile", "bluetooth");
+      fs.mkdirSync(destDir, { recursive: true });
 
-        fs.copyFileSync(srcKotlin, path.join(destDir, "NearbyConnectionsModule.kt"));
-        fs.copyFileSync(srcConfig, path.join(destDir, "expo-module.config.json"));
+      fs.copyFileSync(srcKotlin, path.join(destDir, "NearbyConnectionsModule.kt"));
+      fs.copyFileSync(srcConfig, path.join(destDir, "expo-module.config.json"));
 
-        return config;
-      },
+      return config;
     },
   ]);
 };
