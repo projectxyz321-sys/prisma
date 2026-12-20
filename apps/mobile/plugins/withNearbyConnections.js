@@ -32,33 +32,25 @@ const withNearbyConnectionsManifest = (config) => {
       "android.permission.CHANGE_WIFI_STATE",
     ];
 
-    if (manifest.usesPermission) {
-      const existing = manifest.usesPermission.map(
-        (p) => p.$?.["android:name"] || p
-      );
-      for (const perm of permissions) {
-        if (!existing.includes(perm)) {
-          manifest.usesPermission.push({
-            $: { "android:name": perm },
-          });
-        }
+    const usrPerm = 'uses-permission';
+    if (!manifest.manifest.hasOwnProperty(usrPerm)) {
+      manifest.manifest[usrPerm] = [];
+    }
+    const existing = manifest.manifest[usrPerm].map(
+      (p) => p.$?.["android:name"] || p
+    );
+    for (const perm of permissions) {
+      if (!existing.includes(perm)) {
+        manifest.manifest[usrPerm].push({
+          $: { "android:name": perm },
+        });
       }
-    } else {
-      manifest.usesPermission = permissions.map((perm) => ({
-        $: { "android:name": perm },
-      }));
     }
 
-    const nearbyWifi = {
-      $: { "android:name": "android.permission.NEARBY_WIFI_DEVICES" },
-    };
-    if (manifest.usesPermission) {
-      const existing = manifest.usesPermission.map(
-        (p) => p.$?.["android:name"] || p
-      );
-      if (!existing.includes("android.permission.NEARBY_WIFI_DEVICES")) {
-        manifest.usesPermission.push(nearbyWifi);
-      }
+    if (!existing.includes("android.permission.NEARBY_WIFI_DEVICES")) {
+      manifest.manifest[usrPerm].push({
+        $: { "android:name": "android.permission.NEARBY_WIFI_DEVICES" },
+      });
     }
 
     return cfg;
