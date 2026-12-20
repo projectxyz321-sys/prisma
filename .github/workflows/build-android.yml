@@ -19,21 +19,21 @@ jobs:
 
       - name: Install dependencies
         run: npm install
-        workdir: apps/mobile
+        working-directory: apps/mobile
 
       - name: Expo prebuild (Android)
         run: npx expo prebuild --platform android --non-interactive
-        workdir: apps/mobile
+        working-directory: apps/mobile
         env:
           CI: true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-        workdir: apps/mobile/android
+        working-directory: apps/mobile/android
 
       - name: Build debug APK
         run: ./gradlew assembleDebug
-        workdir: apps/mobile/android
+        working-directory: apps/mobile/android
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
