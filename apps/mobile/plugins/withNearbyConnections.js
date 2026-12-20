@@ -65,24 +65,8 @@ const withNearbyConnectionsManifest = (config) => {
   });
 };
 
-const withNearbyConnectionsNative = (config) => {
-  const pluginDir = path.dirname(__filename);
-  const srcKotlin = path.join(pluginDir, "native", "NearbyConnectionsModule.kt");
-  const srcConfig = path.join(pluginDir, "native", "expo-module.config.json");
-
-  const projectRoot = config.projectRoot || path.resolve(pluginDir, "..");
-  const destDir = path.join(projectRoot, "android", "app", "src", "main", "java", "com", "chattingapplication", "mobile", "bluetooth");
-  fs.mkdirSync(destDir, { recursive: true });
-
-  fs.copyFileSync(srcKotlin, path.join(destDir, "NearbyConnectionsModule.kt"));
-  fs.copyFileSync(srcConfig, path.join(destDir, "expo-module.config.json"));
-
-  return config;
-};
-
 const withNearbyConnections = createRunOncePlugin(
   (config) => {
-    config = withNearbyConnectionsNative(config);
     config = withNearbyConnectionsGradle(config);
     config = withNearbyConnectionsManifest(config);
     return config;
