@@ -1,21 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { createRunOncePlugin, withAndroidManifest, withAppBuildGradle } = require("expo/config-plugins");
-
-const NEARBY_DEPENDENCY = 'implementation("com.google.android.gms:play-services-nearby:19.1.0")';
-
-const withNearbyConnectionsGradle = (config) => {
-  return withAppBuildGradle(config, (cfg) => {
-    const contents = cfg.modResults.contents;
-    if (!contents.includes('play-services-nearby')) {
-      cfg.modResults.contents = contents.replace(
-        /(implementation\("com\.facebook\.react:react-android"\))/,
-        `$1\n\n    ${NEARBY_DEPENDENCY}`
-      );
-    }
-    return cfg;
-  });
-};
+const { createRunOncePlugin, withAndroidManifest } = require("expo/config-plugins");
 
 const withNearbyConnectionsManifest = (config) => {
   return withAndroidManifest(config, (cfg) => {
@@ -67,7 +52,6 @@ const withNearbyConnectionsManifest = (config) => {
 
 const withNearbyConnections = createRunOncePlugin(
   (config) => {
-    config = withNearbyConnectionsGradle(config);
     config = withNearbyConnectionsManifest(config);
     return config;
   },
