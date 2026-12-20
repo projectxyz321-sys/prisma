@@ -11,7 +11,6 @@
     },
     "android": {
       "package": "com.chattingapplication.mobile",
-      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO"
@@ -44,7 +43,8 @@
         }
       ],
       "@react-native-firebase/app",
-      "@react-native-firebase/messaging"
+      "@react-native-firebase/messaging",
+      "./plugins/withNearbyConnections"
     ],
     "extra": {
       "eas": {

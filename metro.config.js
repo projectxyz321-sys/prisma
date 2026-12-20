@@ -1,3 +1,9 @@
+// Prevent Metro from resolving the server root to the monorepo workspace root.
+// Without this, getMetroServerRoot() returns the workspace root, causing
+// convertEntryPointToRelative() to produce "apps/mobile/index.js" instead of
+// "index.js", which createBundleUrlPath() wraps as /apps/mobile/index.bundle.
+process.env.EXPO_NO_METRO_WORKSPACE_ROOT = '1';
+
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 
@@ -7,7 +13,6 @@ const projectRoot = path.resolve(__dirname, 'apps/mobile');
 const config = getDefaultConfig(projectRoot);
 
 config.projectRoot = projectRoot;
-config.server.unstable_serverRoot = projectRoot;
 config.watchFolders = [projectRoot];
 
 module.exports = config;

@@ -38,6 +38,8 @@ import SecurityEventsScreen from "./src/screens/vault/SecurityEventsScreen";
 import RoleChangesScreen from "./src/screens/vault/RoleChangesScreen";
 import RestrictionsScreen from "./src/screens/vault/RestrictionsScreen";
 import SecurityCaseFileScreen from "./src/screens/vault/SecurityCaseFileScreen";
+import BluetoothDiscoveryScreen from "./src/screens/BluetoothDiscoveryScreen";
+import BluetoothChatScreen from "./src/screens/BluetoothChatScreen";
 import { AuthProvider, useAuth } from "./src/store/AuthContext";
 import {
   flushPendingFriendRequestTap,
@@ -52,6 +54,7 @@ const DiscoverStackNavigator = createNativeStackNavigator();
 const ChatsStackNavigator = createNativeStackNavigator();
 const ProfileStackNavigator = createNativeStackNavigator();
 const CommunitiesStackNavigator = createNativeStackNavigator();
+const BluetoothStackNavigator = createNativeStackNavigator();
 
 // Phase 5A: push-notification taps navigate through this container ref.
 const navigationRef = createNavigationContainerRef<any>();
@@ -207,6 +210,21 @@ function CommunitiesStack() {
   );
 }
 
+function BluetoothStack() {
+  return (
+    <BluetoothStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+      <BluetoothStackNavigator.Screen
+        name="Discovery"
+        component={BluetoothDiscoveryScreen}
+      />
+      <BluetoothStackNavigator.Screen
+        name="Chat"
+        component={BluetoothChatScreen}
+      />
+    </BluetoothStackNavigator.Navigator>
+  );
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -236,6 +254,11 @@ function MainTabs() {
         name="Communities"
         component={CommunitiesStack}
         options={{ title: "Communities", tabBarIcon: () => <Text>M</Text> }}
+      />
+      <Tab.Screen
+        name="Bluetooth"
+        component={BluetoothStack}
+        options={{ title: "Bluetooth", tabBarIcon: () => <Text>B</Text> }}
       />
       <Tab.Screen
         name="Profile"
