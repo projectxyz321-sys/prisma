@@ -1,7 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["com.chattingapplication.mobile.bluetooth.NearbyConnectionsModule"],
-    "package": "com.chattingapplication.mobile.bluetooth"
+    "modules": ["com.chattingapplication.mobile.bluetooth.NearbyConnectionsModule"]
   }
 }
