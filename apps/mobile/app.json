@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.chattingapplication.mobile",
+      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO"
