@@ -18,7 +18,6 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
-import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -27,11 +26,6 @@ class NearbyConnectionsModule : Module() {
 
   private lateinit var context: Context
   private lateinit var connectionsClient: ConnectionsClient
-
-  override fun onCreate(appContext: AppContext) {
-    super.onCreate(appContext)
-    context = appContext.applicationContext
-  }
 
   private val strategy = Strategy.P2P_STAR
   private val SERVICE_ID = "com.chattingapplication.mobile.bluetooth"
@@ -66,6 +60,10 @@ class NearbyConnectionsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NearbyConnections")
+
+    OnCreate {
+      context = appContext.applicationContext
+    }
 
     AsyncFunction("startAdvertising") { alias: String?, promise: Promise ->
       localAlias = alias ?: "Anonymous"
