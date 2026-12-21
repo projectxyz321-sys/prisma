@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,15 +10,20 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, REPORT_REASON_OPTIONS, type RandomMessageRecord, type RandomSessionView } from '../services/api';
-import { getChatSocket } from '../services/chatSocket';
-import { useAuth } from '../store/AuthContext';
-import Avatar from '../components/Avatar';
-import SignInPrompt from '../components/SignInPrompt';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, REPORT_REASON_OPTIONS, type RandomMessageRecord, type RandomSessionView } from "../services/api";
+import { getChatSocket } from "../services/chatSocket";
+import { useAuth } from "../store/AuthContext";
+import PremiumAvatar from "../components/ui/PremiumAvatar";
+import PremiumButton from "../components/ui/PremiumButton";
+import SignInPrompt from "../components/SignInPrompt";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
-type ScreenState = 'loading' | 'unavailable' | 'idle' | 'searching' | 'chat' | 'ended';
+type ScreenState = "loading" | "unavailable" | "idle" | "searching" | "chat" | "ended";
 
 interface RandomMessageAck {
   clientMessageId: string | null;
@@ -32,36 +37,31 @@ function formatRemaining(expiresAtIso: string, nowMs: number): string {
   const totalSeconds = Math.floor(remainingMs / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 function endedMessage(reason: string | null): string {
   switch (reason) {
-    case 'EXPIRED':
+    case "EXPIRED":
       return "Time's up — this chat ended after 30 minutes.";
-    case 'PARTNER_LEFT':
-      return 'The other person left the chat.';
-    case 'BLOCKED':
-      return 'You blocked this person and ended the chat.';
-    case 'LEFT':
-      return 'You left the chat.';
+    case "PARTNER_LEFT":
+      return "The other person left the chat.";
+    case "BLOCKED":
+      return "You blocked this person and ended the chat.";
+    case "LEFT":
+      return "You left the chat.";
     default:
-      return 'This chat has ended.';
+      return "This chat has ended.";
   }
 }
 
-/**
- * Phase 8A: internal-testing random chat. The backend is the source of
- * truth for availability, matching and the 30-minute timer; this screen
- * only renders alias-safe payloads and local countdowns.
- */
 export default function RandomChatScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const [state, setState] = useState<ScreenState>('loading');
+  const [state, setState] = useState<ScreenState>("loading");
   const [session, setSession] = useState<RandomSessionView | null>(null);
   const [messages, setMessages] = useState<RandomMessageRecord[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState("");
   const [endingReason, setEndingReason] = useState<string | null>(null);
   const [friendRequestSent, setFriendRequestSent] = useState(false);
   const [partnerOnline, setPartnerOnline] = useState(true);
@@ -73,7 +73,7 @@ export default function RandomChatScreen({ navigation }: any) {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const sessionRef = useRef<RandomSessionView | null>(null);
-  const stateRef = useRef<ScreenState>('loading');
+  const stateRef = useRef<ScreenState>("loading");
   const skippingRef = useRef(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingEmitRef = useRef(0);
@@ -102,7 +102,7 @@ export default function RandomChatScreen({ navigation }: any) {
 
   const enterChat = useCallback(
     async (view: RandomSessionView) => {
-      if (sessionRef.current?.sessionId === view.sessionId && stateRef.current === 'chat') {
+      if (sessionRef.current?.sessionId === view.sessionId && stateRef.current === "chat") {
         setSession(view);
         return;
       }
@@ -114,7 +114,7 @@ export default function RandomChatScreen({ navigation }: any) {
       setExpiringSoon(false);
       setPartnerOnline(view.partnerOnline);
       setPartnerTyping(false);
-      setState('chat');
+      setState("chat");
       try {
         const history = await api.getRandomMessages(view.sessionId, { limit: 50 });
         mergeMessages(history.messages);
@@ -122,7 +122,7 @@ export default function RandomChatScreen({ navigation }: any) {
         // Live socket events will fill the list; history refetches on reconnect.
       }
     },
-    [mergeMessages],
+    [mergeMessages]
   );
 
   const endLocally = useCallback((reason: string) => {
@@ -130,10 +130,9 @@ export default function RandomChatScreen({ navigation }: any) {
       return;
     }
     setEndingReason(reason);
-    setState((prev) => (prev === 'chat' ? 'ended' : prev));
+    setState((prev) => (prev === "chat" ? "ended" : prev));
   }, []);
 
-  // Initial availability/session probe.
   useEffect(() => {
     if (!user) {
       return;
@@ -144,7 +143,7 @@ export default function RandomChatScreen({ navigation }: any) {
         const status = await api.getRandomChatStatus();
         if (cancelled) return;
         if (!status.available) {
-          setState('unavailable');
+          setState("unavailable");
           return;
         }
         const current = await api.getCurrentRandomSession();
@@ -152,11 +151,11 @@ export default function RandomChatScreen({ navigation }: any) {
         if (current.session) {
           void enterChat(current.session);
         } else {
-          setState('idle');
+          setState("idle");
         }
       } catch {
         if (!cancelled) {
-          setState('unavailable');
+          setState("unavailable");
         }
       }
     })();
@@ -165,7 +164,6 @@ export default function RandomChatScreen({ navigation }: any) {
     };
   }, [user, enterChat]);
 
-  // Socket wiring (same authenticated socket as social chat).
   useEffect(() => {
     if (!user) {
       return;
@@ -176,28 +174,28 @@ export default function RandomChatScreen({ navigation }: any) {
       handlers.push([event, handler]);
     };
 
-    on('connect', () => setSocketConnected(true));
-    on('disconnect', () => setSocketConnected(false));
-    on('random:matched', (view: RandomSessionView) => {
+    on("connect", () => setSocketConnected(true));
+    on("disconnect", () => setSocketConnected(false));
+    on("random:matched", (view: RandomSessionView) => {
       skippingRef.current = false;
       void enterChat(view);
     });
-    on('random:session', (view: RandomSessionView) => {
-      if (stateRef.current === 'chat' || stateRef.current === 'searching') {
+    on("random:session", (view: RandomSessionView) => {
+      if (stateRef.current === "chat" || stateRef.current === "searching") {
         void enterChat(view);
       }
     });
-    on('random:queue-status', (payload: { status?: string }) => {
-      if (payload?.status === 'queued' && stateRef.current !== 'chat') {
-        setState('searching');
+    on("random:queue-status", (payload: { status?: string }) => {
+      if (payload?.status === "queued" && stateRef.current !== "chat") {
+        setState("searching");
       }
     });
-    on('random:message', (payload: RandomMessageRecord & { sessionId?: string }) => {
+    on("random:message", (payload: RandomMessageRecord & { sessionId?: string }) => {
       if (payload?.sessionId === sessionRef.current?.sessionId) {
         mergeMessages([payload]);
       }
     });
-    on('random:typing', (payload: { sessionId?: string; isTyping?: boolean }) => {
+    on("random:typing", (payload: { sessionId?: string; isTyping?: boolean }) => {
       if (payload?.sessionId !== sessionRef.current?.sessionId) {
         return;
       }
@@ -207,15 +205,15 @@ export default function RandomChatScreen({ navigation }: any) {
       }
       typingTimeoutRef.current = setTimeout(() => setPartnerTyping(false), 2500);
     });
-    on('random:partner-disconnected', () => setPartnerOnline(false));
-    on('random:partner-reconnected', () => setPartnerOnline(true));
-    on('random:expiring', () => setExpiringSoon(true));
-    on('random:session-ended', (payload: { sessionId?: string; reason?: string }) => {
+    on("random:partner-disconnected", () => setPartnerOnline(false));
+    on("random:partner-reconnected", () => setPartnerOnline(true));
+    on("random:expiring", () => setExpiringSoon(true));
+    on("random:session-ended", (payload: { sessionId?: string; reason?: string }) => {
       if (payload?.sessionId === sessionRef.current?.sessionId) {
-        endLocally(payload.reason ?? 'ENDED');
+        endLocally(payload.reason ?? "ENDED");
       }
     });
-    on('random:error', (payload: { message?: string }) => {
+    on("random:error", (payload: { message?: string }) => {
       if (payload?.message) {
         setActionError(payload.message);
       }
@@ -241,9 +239,8 @@ export default function RandomChatScreen({ navigation }: any) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // Local countdown display (the backend enforces the real deadline).
   useEffect(() => {
-    if (state !== 'chat' || !session) {
+    if (state !== "chat" || !session) {
       return;
     }
     const timer = setInterval(() => setNowMs(Date.now()), 500);
@@ -264,23 +261,23 @@ export default function RandomChatScreen({ navigation }: any) {
       if (socket && !socket.connected) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 5000);
-          socket.once('connect', () => {
+          socket.once("connect", () => {
             clearTimeout(timer);
             resolve();
           });
         });
       }
       const result = await api.joinRandomQueue();
-      if (result.status === 'matched') {
+      if (result.status === "matched") {
         await enterChat(result.session);
       } else {
-        setState('searching');
+        setState("searching");
       }
     } catch (error: any) {
       if (error?.status === 403) {
-        setState('unavailable');
+        setState("unavailable");
       } else {
-        setActionError(error?.message ?? 'Could not start Random Chat. Please try again.');
+        setActionError(error?.message ?? "Could not start Random Chat. Please try again.");
       }
     }
   }, [enterChat]);
@@ -293,11 +290,11 @@ export default function RandomChatScreen({ navigation }: any) {
     }
     try {
       const socket = await getChatSocket();
-      socket?.emit('random:leave-queue');
+      socket?.emit("random:leave-queue");
     } catch {
       // Ignore.
     }
-    setState('idle');
+    setState("idle");
   }, []);
 
   const handleSkip = useCallback(async () => {
@@ -310,17 +307,17 @@ export default function RandomChatScreen({ navigation }: any) {
     try {
       const result = await api.skipRandomSession(current.sessionId);
       skippingRef.current = false;
-      if (result.status === 'matched') {
+      if (result.status === "matched") {
         await enterChat(result.session);
       } else {
         sessionRef.current = null;
         setSession(null);
         setMessages([]);
-        setState(result.status === 'queued' ? 'searching' : 'idle');
+        setState(result.status === "queued" ? "searching" : "idle");
       }
     } catch (error: any) {
       skippingRef.current = false;
-      setActionError(error?.message ?? 'Could not skip. Please try again.');
+      setActionError(error?.message ?? "Could not skip. Please try again.");
     }
   }, [enterChat]);
 
@@ -329,19 +326,19 @@ export default function RandomChatScreen({ navigation }: any) {
     if (!current) {
       return;
     }
-    Alert.alert('Leave chat?', 'This conversation will end for both people.', [
-      { text: 'Stay', style: 'cancel' },
+    Alert.alert("Leave chat?", "This conversation will end for both people.", [
+      { text: "Stay", style: "cancel" },
       {
-        text: 'Leave',
-        style: 'destructive',
+        text: "Leave",
+        style: "destructive",
         onPress: async () => {
           try {
             await api.leaveRandomSession(current.sessionId);
           } catch {
             // The server-side session-ended event drives the UI.
           }
-          setEndingReason('LEFT');
-          setState('ended');
+          setEndingReason("LEFT");
+          setState("ended");
         },
       },
     ]);
@@ -353,19 +350,19 @@ export default function RandomChatScreen({ navigation }: any) {
     if (!current || !content) {
       return;
     }
-    setInput('');
+    setInput("");
     setActionError(null);
     const socket = await getChatSocket();
     if (!socket) {
-      setActionError('You are not signed in.');
+      setActionError("You are not signed in.");
       return;
     }
     const clientMessageId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    socket.emit('random:typing', { sessionId: current.sessionId, isTyping: false });
+    socket.emit("random:typing", { sessionId: current.sessionId, isTyping: false });
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
-        socket.off('random:message:ack', handler);
-        setActionError('Send timed out. Check your connection and try again.');
+        socket.off("random:message:ack", handler);
+        setActionError("Send timed out. Check your connection and try again.");
         resolve();
       }, 10_000);
       const handler = (ack: RandomMessageAck) => {
@@ -373,7 +370,7 @@ export default function RandomChatScreen({ navigation }: any) {
           return;
         }
         clearTimeout(timer);
-        socket.off('random:message:ack', handler);
+        socket.off("random:message:ack", handler);
         if (ack.ok && ack.message) {
           mergeMessages([ack.message]);
         } else if (ack.error) {
@@ -381,8 +378,8 @@ export default function RandomChatScreen({ navigation }: any) {
         }
         resolve();
       };
-      socket.on('random:message:ack', handler);
-      socket.emit('random:message:send', {
+      socket.on("random:message:ack", handler);
+      socket.emit("random:message:send", {
         sessionId: current.sessionId,
         content,
         clientMessageId,
@@ -394,7 +391,7 @@ export default function RandomChatScreen({ navigation }: any) {
     async (text: string) => {
       setInput(text);
       const current = sessionRef.current;
-      if (!current || stateRef.current !== 'chat') {
+      if (!current || stateRef.current !== "chat") {
         return;
       }
       const now = Date.now();
@@ -404,16 +401,16 @@ export default function RandomChatScreen({ navigation }: any) {
       lastTypingEmitRef.current = now;
       try {
         const socket = await getChatSocket();
-        socket?.emit('random:typing', { sessionId: current.sessionId, isTyping: text.length > 0 });
+        socket?.emit("random:typing", { sessionId: current.sessionId, isTyping: text.length > 0 });
       } catch {
         // Typing signals are best-effort.
       }
     },
-    [],
+    []
   );
 
   const handleReport = useCallback(
-    async (reason: (typeof REPORT_REASON_OPTIONS)[number]['value']) => {
+    async (reason: (typeof REPORT_REASON_OPTIONS)[number]["value"]) => {
       const current = sessionRef.current;
       setShowReportPicker(false);
       if (!current) {
@@ -421,12 +418,12 @@ export default function RandomChatScreen({ navigation }: any) {
       }
       try {
         await api.reportRandomSession(current.sessionId, { reason });
-        Alert.alert('Reported', 'Thanks — our moderation team will review this conversation.');
+        Alert.alert("Reported", "Thanks — our moderation team will review this conversation.");
       } catch (error: any) {
-        Alert.alert('Could not report', error?.message ?? 'Please try again.');
+        Alert.alert("Could not report", error?.message ?? "Please try again.");
       }
     },
-    [],
+    []
   );
 
   const handleBlock = useCallback(() => {
@@ -434,20 +431,20 @@ export default function RandomChatScreen({ navigation }: any) {
     if (!current) {
       return;
     }
-    Alert.alert('Block this person?', 'They will be blocked and this chat will end. You will never be matched with them again.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert("Block this person?", "They will be blocked and this chat will end. You will never be matched with them again.", [
+      { text: "Cancel", style: "cancel" },
       {
-        text: 'Block',
-        style: 'destructive',
+        text: "Block",
+        style: "destructive",
         onPress: async () => {
           try {
             await api.blockRandomSession(current.sessionId);
           } catch (error: any) {
-            Alert.alert('Could not block', error?.message ?? 'Please try again.');
+            Alert.alert("Could not block", error?.message ?? "Please try again.");
             return;
           }
-          setEndingReason('BLOCKED');
-          setState('ended');
+          setEndingReason("BLOCKED");
+          setState("ended");
         },
       },
     ]);
@@ -461,9 +458,9 @@ export default function RandomChatScreen({ navigation }: any) {
     try {
       await api.sendRandomFriendRequest(current.sessionId);
       setFriendRequestSent(true);
-      Alert.alert('Friend request sent', 'If they accept, you will be able to chat normally.');
+      Alert.alert("Friend request sent", "If they accept, you will be able to chat normally.");
     } catch (error: any) {
-      Alert.alert('Could not send friend request', error?.message ?? 'Please try again.');
+      Alert.alert("Could not send friend request", error?.message ?? "Please try again.");
     }
   }, [friendRequestSent]);
 
@@ -475,7 +472,7 @@ export default function RandomChatScreen({ navigation }: any) {
     );
   }
 
-  const remaining = session ? formatRemaining(session.expiresAt, nowMs) : '30:00';
+  const remaining = session ? formatRemaining(session.expiresAt, nowMs) : "30:00";
   const remainingMs = session ? new Date(session.expiresAt).getTime() - nowMs : 0;
 
   return (
@@ -490,7 +487,7 @@ export default function RandomChatScreen({ navigation }: any) {
         </View>
       </View>
 
-      {!socketConnected && (state === 'chat' || state === 'searching') ? (
+      {!socketConnected && (state === "chat" || state === "searching") ? (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>Connection lost — reconnecting…</Text>
         </View>
@@ -501,11 +498,11 @@ export default function RandomChatScreen({ navigation }: any) {
         </TouchableOpacity>
       ) : null}
 
-      {state === 'loading' ? (
+      {state === "loading" ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
-      ) : state === 'unavailable' ? (
+      ) : state === "unavailable" ? (
         <View style={styles.center}>
           <Text style={styles.emoji}>🎲</Text>
           <Text style={styles.centerTitle}>Random Chat is currently unavailable.</Text>
@@ -513,45 +510,70 @@ export default function RandomChatScreen({ navigation }: any) {
             Random Chat is in internal testing only. Please check back later.
           </Text>
         </View>
-      ) : state === 'idle' ? (
+      ) : state === "idle" ? (
         <View style={styles.center}>
           <Text style={styles.emoji}>🎲</Text>
           <Text style={styles.centerTitle}>Chat with a stranger, anonymously</Text>
           <Text style={styles.centerBody}>
-            You will get a temporary name. Neither of you can see the other&apos;s profile.
+            You will get a temporary name. Neither of you can see the other's profile.
             Chats last up to 30 minutes and are then deleted.
           </Text>
-          <TouchableOpacity style={styles.primaryButton} onPress={handleStart}>
-            <Text style={styles.primaryButtonText}>Start Random Chat</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="primary"
+            onPress={handleStart}
+            style={styles.primaryButton}
+            accessibilityLabel="Start Random Chat"
+          >
+            Start Random Chat
+          </PremiumButton>
         </View>
-      ) : state === 'searching' ? (
+      ) : state === "searching" ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.centerTitle}>Finding someone…</Text>
           <Text style={styles.centerBody}>Waiting for another tester to join.</Text>
-          <TouchableOpacity style={styles.secondaryButton} onPress={handleCancelSearch}>
-            <Text style={styles.secondaryButtonText}>Cancel</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="outline"
+            onPress={handleCancelSearch}
+            textStyle={styles.secondaryButtonText}
+            style={styles.secondaryButton}
+            accessibilityLabel="Cancel search"
+          >
+            Cancel
+          </PremiumButton>
         </View>
-      ) : state === 'ended' ? (
+      ) : state === "ended" ? (
         <View style={styles.center}>
           <Text style={styles.emoji}>👋</Text>
           <Text style={styles.centerTitle}>Chat ended</Text>
           <Text style={styles.centerBody}>{endedMessage(endingReason)}</Text>
           {session ? (
-            <Text style={styles.centerBody}>You were {session.myAlias} · they were {session.partnerAlias}</Text>
+            <Text style={styles.centerBody}>
+              You were {session.myAlias} · they were {session.partnerAlias}
+            </Text>
           ) : null}
           {!friendRequestSent ? (
-            <TouchableOpacity style={styles.secondaryButton} onPress={handleFriendRequest}>
-              <Text style={styles.secondaryButtonText}>Add as friend</Text>
-            </TouchableOpacity>
+            <PremiumButton
+              variant="outline"
+              onPress={handleFriendRequest}
+              textStyle={styles.secondaryButtonText}
+              style={styles.secondaryButton}
+              accessibilityLabel="Add as friend"
+            >
+              Add as friend
+            </PremiumButton>
           ) : (
             <Text style={styles.sentText}>Friend request sent ✓</Text>
           )}
-          <TouchableOpacity style={styles.primaryButton} onPress={handleStart}>
-            <Text style={styles.primaryButtonText}>Find another person</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="primary"
+            onPress={handleStart}
+            textStyle={styles.primaryButtonText}
+            style={styles.primaryButton}
+            accessibilityLabel="Find another person"
+          >
+            Find another person
+          </PremiumButton>
           <TouchableOpacity style={styles.textButton} onPress={() => navigation.goBack()}>
             <Text style={styles.textButtonText}>Done</Text>
           </TouchableOpacity>
@@ -560,14 +582,19 @@ export default function RandomChatScreen({ navigation }: any) {
         session && (
           <KeyboardAvoidingView
             style={styles.chatWrap}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
             <View style={styles.partnerBar}>
-              <Avatar name={session.partnerAlias} size={36} />
+              <PremiumAvatar
+                name={session.partnerAlias}
+                size={36}
+                isOnline={partnerOnline}
+                showOnlineDot
+              />
               <View style={styles.partnerMain}>
                 <Text style={styles.partnerAlias}>{session.partnerAlias}</Text>
                 <Text style={styles.partnerStatus}>
-                  {partnerTyping ? 'typing…' : partnerOnline ? 'online now' : 'disconnected — waiting to reconnect'}
+                  {partnerTyping ? "typing…" : partnerOnline ? "online now" : "disconnected — waiting to reconnect"}
                 </Text>
               </View>
               <View style={[styles.timerPill, remainingMs < 60_000 && styles.timerPillDanger]}>
@@ -596,7 +623,7 @@ export default function RandomChatScreen({ navigation }: any) {
                       {item.content}
                     </Text>
                     <Text style={[styles.bubbleTime, item.mine ? styles.bubbleTimeMe : styles.bubbleTimePartner]}>
-                      {new Date(item.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                      {new Date(item.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                     </Text>
                   </View>
                 </View>
@@ -605,25 +632,55 @@ export default function RandomChatScreen({ navigation }: any) {
             />
 
             <View style={styles.controlsRow}>
-              <TouchableOpacity style={styles.controlButton} onPress={handleSkip}>
-                <Text style={styles.controlButtonText}>Skip</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.controlButton} onPress={handleLeave}>
-                <Text style={styles.controlButtonText}>Leave</Text>
-              </TouchableOpacity>
+              <PremiumButton
+                variant="outline"
+                onPress={handleSkip}
+                textStyle={styles.controlButtonText}
+                style={styles.controlButton}
+                accessibilityLabel="Skip"
+              >
+                Skip
+              </PremiumButton>
+              <PremiumButton
+                variant="outline"
+                onPress={handleLeave}
+                textStyle={styles.controlButtonText}
+                style={styles.controlButton}
+                accessibilityLabel="Leave"
+              >
+                Leave
+              </PremiumButton>
               {!friendRequestSent ? (
-                <TouchableOpacity style={styles.controlButton} onPress={handleFriendRequest}>
-                  <Text style={styles.controlButtonText}>Add friend</Text>
-                </TouchableOpacity>
+                <PremiumButton
+                  variant="outline"
+                  onPress={handleFriendRequest}
+                  textStyle={styles.controlButtonText}
+                  style={styles.controlButton}
+                  accessibilityLabel="Add friend"
+                >
+                  Add friend
+                </PremiumButton>
               ) : (
                 <Text style={styles.sentTextInline}>Request sent ✓</Text>
               )}
-              <TouchableOpacity style={styles.controlButton} onPress={() => setShowReportPicker(true)}>
-                <Text style={styles.controlButtonText}>Report</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.controlButtonDanger} onPress={handleBlock}>
-                <Text style={styles.controlButtonDangerText}>Block</Text>
-              </TouchableOpacity>
+              <PremiumButton
+                variant="ghost"
+                onPress={() => setShowReportPicker(true)}
+                textStyle={styles.controlButtonText}
+                style={styles.controlButton}
+                accessibilityLabel="Report"
+              >
+                Report
+              </PremiumButton>
+              <PremiumButton
+                variant="outline"
+                onPress={handleBlock}
+                textStyle={styles.controlButtonDangerText}
+                style={styles.controlButtonDanger}
+                accessibilityLabel="Block"
+              >
+                Block
+              </PremiumButton>
             </View>
 
             <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 }]}>
@@ -632,20 +689,21 @@ export default function RandomChatScreen({ navigation }: any) {
                 value={input}
                 onChangeText={handleTyping}
                 placeholder="Message…"
-                placeholderTextColor="#8E8E93"
+                placeholderTextColor={colors.textMuted}
                 multiline
                 maxLength={2000}
                 returnKeyType="send"
                 onSubmitEditing={sendMessage}
               />
-              <TouchableOpacity
-                style={[styles.sendButton, !input.trim() && styles.sendButtonDisabled]}
+              <PremiumButton
+                variant="primary"
                 onPress={sendMessage}
                 disabled={!input.trim()}
+                style={styles.sendButton}
                 accessibilityLabel="Send message"
               >
-                <Text style={styles.sendButtonText}>➤</Text>
-              </TouchableOpacity>
+                ➤
+              </PremiumButton>
             </View>
           </KeyboardAvoidingView>
         )
@@ -675,69 +733,342 @@ export default function RandomChatScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' },
-  backButton: { paddingHorizontal: 8, paddingVertical: 4 },
-  backText: { fontSize: 28, color: '#007AFF', lineHeight: 30 },
-  headerMain: { flex: 1 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  subtitle: { fontSize: 12, color: '#8E8E93' },
-  banner: { backgroundColor: '#FFF4E0', paddingVertical: 6, paddingHorizontal: 14 },
-  bannerText: { fontSize: 13, color: '#7A5A00', textAlign: 'center' },
-  errorBanner: { backgroundColor: '#FDECEC', paddingVertical: 6, paddingHorizontal: 14 },
-  errorBannerText: { fontSize: 13, color: '#B3261E', textAlign: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
-  emoji: { fontSize: 48 },
-  centerTitle: { fontSize: 20, fontWeight: '700', color: '#111', textAlign: 'center' },
-  centerBody: { fontSize: 15, color: '#636366', textAlign: 'center', lineHeight: 21 },
-  primaryButton: { backgroundColor: '#007AFF', borderRadius: 24, paddingVertical: 13, paddingHorizontal: 30, marginTop: 8 },
-  primaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  secondaryButton: { borderWidth: 1, borderColor: '#007AFF', borderRadius: 24, paddingVertical: 11, paddingHorizontal: 26 },
-  secondaryButtonText: { color: '#007AFF', fontSize: 15, fontWeight: '600' },
-  textButton: { paddingVertical: 10 },
-  textButtonText: { color: '#007AFF', fontSize: 15 },
-  sentText: { color: '#2E7D32', fontSize: 15, fontWeight: '600' },
-  sentTextInline: { color: '#2E7D32', fontSize: 13, fontWeight: '600' },
-  chatWrap: { flex: 1 },
-  partnerBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' },
-  partnerMain: { flex: 1 },
-  partnerAlias: { fontSize: 16, fontWeight: '600', color: '#111' },
-  partnerStatus: { fontSize: 12, color: '#8E8E93' },
-  timerPill: { backgroundColor: '#EAF3FF', borderRadius: 14, paddingVertical: 4, paddingHorizontal: 10 },
-  timerPillDanger: { backgroundColor: '#FDECEC' },
-  timerText: { fontSize: 14, fontWeight: '700', color: '#007AFF' },
-  timerTextDanger: { color: '#B3261E' },
-  meAlias: { fontSize: 12, color: '#8E8E93', textAlign: 'center', paddingVertical: 6 },
-  messages: { flex: 1 },
-  messagesContent: { paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
-  emptyChat: { textAlign: 'center', color: '#8E8E93', marginTop: 24 },
-  bubbleRow: { flexDirection: 'row' },
-  bubbleRowMe: { justifyContent: 'flex-end' },
-  bubbleRowPartner: { justifyContent: 'flex-start' },
-  bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
-  bubbleMe: { backgroundColor: '#007AFF', borderBottomRightRadius: 4 },
-  bubblePartner: { backgroundColor: '#E9E9EB', borderBottomLeftRadius: 4 },
-  bubbleText: { fontSize: 16 },
-  bubbleTextMe: { color: '#fff' },
-  bubbleTextPartner: { color: '#111' },
-  bubbleTime: { fontSize: 10, marginTop: 2 },
-  bubbleTimeMe: { color: 'rgba(255,255,255,0.75)', textAlign: 'right' },
-  bubbleTimePartner: { color: '#8E8E93' },
-  controlsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA', alignItems: 'center' },
-  controlButton: { borderWidth: 1, borderColor: '#C7C7CC', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },
-  controlButtonText: { fontSize: 13, fontWeight: '600', color: '#111' },
-  controlButtonDanger: { borderWidth: 1, borderColor: '#B3261E', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },
-  controlButtonDangerText: { fontSize: 13, fontWeight: '600', color: '#B3261E' },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
-  input: { flex: 1, maxHeight: 120, borderWidth: 1, borderColor: '#C7C7CC', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 16, color: '#111' },
-  sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#007AFF', alignItems: 'center', justifyContent: 'center' },
-  sendButtonDisabled: { backgroundColor: '#C7C7CC' },
-  sendButtonText: { color: '#fff', fontSize: 16 },
-  modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  reportSheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 4 },
-  reportTitle: { fontSize: 18, fontWeight: '700', color: '#111', marginBottom: 8 },
-  reportOption: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E5EA' },
-  reportOptionText: { fontSize: 16, color: '#111' },
-  reportCancel: { paddingVertical: 14, alignItems: 'center' },
-  reportCancelText: { fontSize: 16, fontWeight: '600', color: '#007AFF' },
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  backButton: {
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
+  },
+  backText: {
+    fontSize: 28,
+    color: colors.primary,
+    lineHeight: 30,
+  },
+  headerMain: {
+    flex: 1,
+  },
+  title: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  subtitle: {
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
+  },
+  banner: {
+    backgroundColor: colors.primaryLight,
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[3],
+    alignSelf: "center",
+    borderRadius: radii.full,
+    marginHorizontal: spacing[4],
+    marginTop: spacing[2],
+  },
+  bannerText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.primary,
+    textAlign: "center",
+    fontWeight: typography.fontWeight.medium,
+  },
+  errorBanner: {
+    backgroundColor: "rgba(248, 113, 113, 0.1)",
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[3],
+    alignSelf: "center",
+    borderRadius: radii.full,
+    marginHorizontal: spacing[4],
+    marginTop: spacing[2],
+  },
+  errorBannerText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.error,
+    textAlign: "center",
+    fontWeight: typography.fontWeight.medium,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing[8],
+    gap: spacing[3],
+  },
+  emoji: {
+    fontSize: 48,
+  },
+  centerTitle: {
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  centerBody: {
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    textAlign: "center",
+    lineHeight: typography.lineHeight.relaxed * typography.fontSize.base,
+  },
+  primaryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: radii.xl,
+    paddingVertical: spacing[4],
+    paddingHorizontal: spacing[6],
+    marginTop: spacing[2],
+    minWidth: 200,
+    alignItems: "center",
+  },
+  primaryButtonText: {
+    color: colors.textOnPrimary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.xl,
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[5],
+    marginTop: spacing[2],
+    minWidth: 140,
+    alignItems: "center",
+  },
+  secondaryButtonText: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  textButton: {
+    paddingVertical: spacing[2],
+  },
+  textButtonText: {
+    color: colors.primary,
+    fontSize: typography.fontSize.base,
+  },
+  sentText: {
+    color: colors.success,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    marginTop: spacing[2],
+  },
+  sentTextInline: {
+    color: colors.success,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  chatWrap: {
+    flex: 1,
+  },
+  partnerBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[2],
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  partnerMain: {
+    flex: 1,
+  },
+  partnerAlias: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  partnerStatus: {
+    fontSize: typography.fontSize.sm,
+    color: colors.textMuted,
+  },
+  timerPill: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[2],
+  },
+  timerPillDanger: {
+    backgroundColor: "rgba(248, 113, 113, 0.1)",
+  },
+  timerText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary,
+  },
+  timerTextDanger: {
+    color: colors.error,
+  },
+  meAlias: {
+    fontSize: typography.fontSize.xs,
+    color: colors.textMuted,
+    textAlign: "center",
+    paddingVertical: spacing[1],
+  },
+  messages: {
+    flex: 1,
+  },
+  messagesContent: {
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    gap: spacing[2],
+  },
+  emptyChat: {
+    textAlign: "center",
+    color: colors.textMuted,
+    marginTop: spacing[6],
+  },
+  bubbleRow: {
+    flexDirection: "row",
+  },
+  bubbleRowMe: {
+    justifyContent: "flex-end",
+  },
+  bubbleRowPartner: {
+    justifyContent: "flex-start",
+  },
+  bubble: {
+    maxWidth: "78%",
+    borderRadius: radii.lg,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+  },
+  bubbleMe: {
+    backgroundColor: colors.primary,
+    borderBottomRightRadius: radii.sm,
+  },
+  bubblePartner: {
+    backgroundColor: colors.surfaceElevated,
+    borderBottomLeftRadius: radii.sm,
+  },
+  bubbleText: {
+    fontSize: typography.fontSize.base,
+  },
+  bubbleTextMe: {
+    color: colors.textOnPrimary,
+  },
+  bubbleTextPartner: {
+    color: colors.textPrimary,
+  },
+  bubbleTime: {
+    fontSize: typography.fontSize.xs,
+    marginTop: spacing[0],
+  },
+  bubbleTimeMe: {
+    color: "rgba(255,255,255,0.7)",
+    textAlign: "right",
+  },
+  bubbleTimePartner: {
+    color: colors.textMuted,
+  },
+  controlsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing[2],
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[2],
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceBorder,
+    alignItems: "center",
+  },
+  controlButton: {
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.md,
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[3],
+  },
+  controlButtonText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  controlButtonDanger: {
+    borderWidth: 1,
+    borderColor: colors.error,
+    borderRadius: radii.md,
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[3],
+  },
+  controlButtonDangerText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.error,
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: spacing[2],
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[2],
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceBorder,
+  },
+  input: {
+    flex: 1,
+    maxHeight: 120,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.xl,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
+    backgroundColor: colors.surface,
+  },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.full,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  reportSheet: {
+    backgroundColor: colors.surfaceElevated,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    padding: spacing[5],
+    gap: spacing[2],
+  },
+  reportTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing[2],
+  },
+  reportOption: {
+    paddingVertical: spacing[3],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  reportOptionText: {
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
+  },
+  reportCancel: {
+    paddingVertical: spacing[3],
+    alignItems: "center",
+  },
+  reportCancelText: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary,
+  },
 });

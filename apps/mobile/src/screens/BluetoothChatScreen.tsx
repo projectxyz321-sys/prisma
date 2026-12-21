@@ -18,6 +18,11 @@ import {
   onConnectionClosedDevice,
   type BluetoothMessage,
 } from "../modules/bluetooth";
+import PremiumButton from "../components/ui/PremiumButton";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
 interface RouteParams {
   endpointId: string;
@@ -172,13 +177,16 @@ export default function BluetoothChatScreen({
   if (!endpointId) {
     return (
       <SafeAreaView style={styles.container}>
-        <Text style={styles.errorText}>No peer specified.</Text>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backText}>Back</Text>
-        </TouchableOpacity>
+        <View style={styles.center}>
+          <Text style={styles.errorText}>No peer specified.</Text>
+          <Text style={styles.muted}>This chat session is not available.</Text>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={styles.backText}>Back</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -252,18 +260,16 @@ export default function BluetoothChatScreen({
               blurOnSubmit={false}
               editable={connected}
             />
-            <TouchableOpacity
-              style={[
-                styles.sendButton,
-                !input.trim() || sending.size > 0
-                  ? styles.sendButtonDisabled
-                  : null,
-              ]}
+            <PremiumButton
+              variant="primary"
               onPress={handleSend}
               disabled={!input.trim() || sending.size > 0 || !connected}
+              style={styles.sendButton}
+              textStyle={styles.sendButtonText}
+              accessibilityLabel="Send message"
             >
-              <Text style={styles.sendButtonText}>Send</Text>
-            </TouchableOpacity>
+              Send
+            </PremiumButton>
           </View>
         </KeyboardAvoidingView>
       )}
@@ -285,94 +291,94 @@ const getReceiptStyle = (status: BluetoothMessage["status"]) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[3],
+    paddingBottom: spacing[2],
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E5E5",
+    borderBottomColor: colors.surfaceBorder,
   },
   backButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
   },
   backText: {
-    color: "#007AFF",
+    color: colors.primary,
     fontSize: 28,
     lineHeight: 30,
   },
   headerMain: {
     flex: 1,
-    marginLeft: 10,
+    marginLeft: spacing[3],
   },
   headerName: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111",
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textPrimary,
   },
   headerStatus: {
-    fontSize: 12,
-    color: "#4CAF50",
-    marginTop: 1,
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
+    marginTop: spacing[0],
   },
   disconnectButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
   },
   disconnectText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#D64545",
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.error,
   },
   errorStrip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF1F1",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginHorizontal: 16,
-    marginTop: 8,
+    backgroundColor: "rgba(248, 113, 113, 0.1)",
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: radii.md,
+    marginHorizontal: spacing[4],
+    marginTop: spacing[2],
   },
   errorStripText: {
-    color: "#D64545",
-    fontSize: 13,
+    color: colors.error,
+    fontSize: typography.fontSize.sm,
     flex: 1,
+  },
+  errorText: {
+    color: colors.error,
+    fontSize: typography.fontSize.base,
+    textAlign: "center",
+    marginTop: spacing[5],
   },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: spacing[8],
   },
   muted: {
-    color: "#666666",
-    fontSize: 15,
+    color: colors.textMuted,
+    fontSize: typography.fontSize.base,
   },
   empty: {
-    paddingTop: 60,
+    paddingTop: spacing[6],
     alignItems: "center",
   },
   emptyText: {
-    color: "#666666",
-    fontSize: 15,
-  },
-  errorText: {
-    color: "#D64545",
-    fontSize: 14,
-    textAlign: "center",
-    marginTop: 20,
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.base,
   },
   listContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
   },
   bubbleRow: {
-    marginVertical: 3,
+    marginVertical: spacing[1],
   },
   bubbleRowMine: {
     alignItems: "flex-end",
@@ -382,41 +388,41 @@ const styles = StyleSheet.create({
   },
   bubble: {
     maxWidth: "78%",
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: radii.lg,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
   },
   bubbleMine: {
-    backgroundColor: "#007AFF",
-    borderBottomRightRadius: 4,
+    backgroundColor: colors.primary,
+    borderBottomRightRadius: radii.sm,
   },
   bubbleTheirs: {
-    backgroundColor: "#EDEDEF",
-    borderBottomLeftRadius: 4,
+    backgroundColor: colors.surfaceElevated,
+    borderBottomLeftRadius: radii.sm,
   },
   bubbleText: {
-    fontSize: 15,
-    color: "#000",
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
   },
   bubbleTextMine: {
-    color: "#FFFFFF",
+    color: colors.textOnPrimary,
   },
   bubbleFooter: {
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
-    marginTop: 3,
+    marginTop: spacing[0],
   },
   bubbleTime: {
-    fontSize: 11,
-    color: "#8E8E93",
-    marginRight: 4,
+    fontSize: typography.fontSize.xs,
+    color: colors.textMuted,
+    marginRight: spacing[1],
   },
   bubbleTimeMine: {
     color: "rgba(255,255,255,0.8)",
   },
   receipt: {
-    fontSize: 11,
+    fontSize: typography.fontSize.xs,
   },
   receiptSent: {
     color: "rgba(255,255,255,0.85)",
@@ -425,52 +431,51 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.7)",
   },
   receiptFailed: {
-    color: "#FFB3BA",
-    fontWeight: "600",
+    color: colors.error,
+    fontWeight: typography.fontWeight.semibold,
   },
   composerContainer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[2],
     borderTopWidth: 1,
-    borderTopColor: "#E5E5E5",
-    backgroundColor: "#FFFFFF",
+    borderTopColor: colors.surfaceBorder,
+    backgroundColor: colors.surfaceElevated,
   },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingHorizontal: spacing[4],
+    paddingTop: spacing[2],
     borderTopWidth: 1,
-    borderTopColor: "#E5E5E5",
-    backgroundColor: "#FFFFFF",
+    borderTopColor: colors.surfaceBorder,
+    backgroundColor: colors.surfaceElevated,
   },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#D1D1D6",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    fontSize: 15,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.xl,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    fontSize: typography.fontSize.base,
     maxHeight: 110,
-    backgroundColor: "#F9F9FB",
-    color: "#111",
+    backgroundColor: colors.surface,
+    color: colors.textPrimary,
   },
   sendButton: {
-    backgroundColor: "#007AFF",
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    marginLeft: 8,
-  },
-  sendButtonDisabled: {
-    opacity: 0.4,
+    width: 44,
+    height: 44,
+    borderRadius: radii.full,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: spacing[2],
   },
   sendButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontSize: 14,
+    color: colors.textOnPrimary,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.base,
   },
 });

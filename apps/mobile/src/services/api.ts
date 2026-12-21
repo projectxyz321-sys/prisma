@@ -682,6 +682,8 @@ export interface CommunityChatMessage {
   senderId: string;
   content: string | null;
   clientMessageId: string | null;
+  /** Present only for locally queued optimistic messages. */
+  id?: string;
   status: "SENT" | "DELIVERED" | "READ" | "FAILED";
   deliveredAt: string | null;
   readAt: string | null;

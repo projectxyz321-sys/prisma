@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -8,10 +8,15 @@ import {
   ActivityIndicator,
   Image,
   Alert,
-} from 'react-native';
-import { useAuth } from '../store/AuthContext';
-import { api, Community } from '../services/api';
-import SignInPrompt from '../components/SignInPrompt';
+} from "react-native";
+import { useAuth } from "../store/AuthContext";
+import { api, Community } from "../services/api";
+import SignInPrompt from "../components/SignInPrompt";
+import PremiumButton from "../components/ui/PremiumButton";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
 interface Params {
   communityId: string;
@@ -34,8 +39,8 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
       const data = await api.getCommunity(communityId);
       setCommunity(data);
     } catch (error: any) {
-      console.error('Failed to load community:', error);
-      Alert.alert('Error', error.message || 'Failed to load community');
+      console.error("Failed to load community:", error);
+      Alert.alert("Error", error.message || "Failed to load community");
       navigation.goBack();
     } finally {
       setLoading(false);
@@ -51,14 +56,14 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
     setActionLoading(true);
     try {
       const result = await api.joinCommunity(communityId);
-      if (result.status === 'PENDING') {
-        Alert.alert('Join Request Sent', 'Your request to join this private community is pending approval.');
+      if (result.status === "PENDING") {
+        Alert.alert("Join Request Sent", "Your request to join this private community is pending approval.");
       } else {
-        Alert.alert('Joined!', `You are now a member of ${community.name}.`);
+        Alert.alert("Joined!", `You are now a member of ${community.name}.`);
       }
       loadCommunity();
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to join community');
+      Alert.alert("Error", error.message || "Failed to join community");
     } finally {
       setActionLoading(false);
     }
@@ -66,19 +71,19 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
 
   const handleLeave = async () => {
     if (!community) return;
-    Alert.alert('Leave Community', `Are you sure you want to leave ${community.name}?`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert("Leave Community", `Are you sure you want to leave ${community.name}?`, [
+      { text: "Cancel", style: "cancel" },
       {
-        text: 'Leave',
-        style: 'destructive',
+        text: "Leave",
+        style: "destructive",
         onPress: async () => {
           setActionLoading(true);
           try {
             await api.leaveCommunity(communityId);
-            Alert.alert('Left', `You have left ${community.name}.`);
+            Alert.alert("Left", `You have left ${community.name}.`);
             loadCommunity();
           } catch (error: any) {
-            Alert.alert('Error', error.message || 'Failed to leave community');
+            Alert.alert("Error", error.message || "Failed to leave community");
           } finally {
             setActionLoading(false);
           }
@@ -89,34 +94,42 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
 
   const handleFeed = () => {
     if (community) {
-      navigation.navigate('Feed', { community });
+      navigation.navigate("Feed", { community });
     }
   };
 
   const handleMembers = () => {
     if (community) {
-      navigation.navigate('Members', { communityId });
+      navigation.navigate("Members", { communityId });
     }
   };
 
   const handleChat = () => {
     if (community) {
-      navigation.navigate('Chat', { communityId });
+      navigation.navigate("Chat", { communityId });
     }
   };
 
   if (loading) {
-    return <View style={styles.centered}><ActivityIndicator size="large" /></View>;
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
   }
 
   if (!community) {
-    return <View style={styles.centered}><Text>Community not found</Text></View>;
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.errorText}>Community not found</Text>
+      </View>
+    );
   }
 
   const isMember = community.isMember;
-  const isPending = community.membershipStatus === 'PENDING';
-  const isOwner = community.myRole === 'OWNER';
-  const isGuardian = community.myRole === 'GUARDIAN';
+  const isPending = community.membershipStatus === "PENDING";
+  const isOwner = community.myRole === "OWNER";
+  const isGuardian = community.myRole === "GUARDIAN";
   const canModerate = isOwner || isGuardian;
 
   return (
@@ -126,7 +139,9 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
         {community.iconUrl ? (
           <Image source={{ uri: community.iconUrl }} style={styles.icon} />
         ) : (
-          <View style={[styles.icon, styles.defaultIcon]}><Text style={styles.defaultIconText}>{community.name[0]?.toUpperCase()}</Text></View>
+          <View style={[styles.icon, styles.defaultIcon]}>
+            <Text style={styles.defaultIconText}>{community.name[0]?.toUpperCase()}</Text>
+          </View>
         )}
         <View style={styles.headerInfo}>
           <View style={styles.nameRow}>
@@ -164,28 +179,63 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
 
       <View style={styles.actions}>
         {isPending ? (
-          <TouchableOpacity style={[styles.button, styles.buttonSecondary]} disabled={actionLoading}>
-            <Text style={styles.buttonTextSecondary}>Request Pending</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="outline"
+            onPress={() => {}}
+            disabled={actionLoading}
+            textStyle={styles.buttonTextSecondary}
+            style={[styles.button, styles.buttonSecondary]}
+            accessibilityLabel="Join request pending"
+          >
+            Request Pending
+          </PremiumButton>
         ) : !isMember ? (
-          <TouchableOpacity style={styles.button} onPress={handleJoin} disabled={actionLoading}>
-            <Text style={styles.buttonText}>Join Community</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="primary"
+            onPress={handleJoin}
+            disabled={actionLoading}
+            textStyle={styles.buttonText}
+            style={styles.button}
+            accessibilityLabel="Join community"
+          >
+            Join Community
+          </PremiumButton>
         ) : (
           <>
-            <TouchableOpacity style={styles.button} onPress={handleFeed} disabled={actionLoading}>
-              <Text style={styles.buttonText}>View Feed</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.buttonSecondary} onPress={handleLeave} disabled={actionLoading}>
-              <Text style={styles.buttonTextSecondary}>Leave Community</Text>
-            </TouchableOpacity>
+            <PremiumButton
+              variant="primary"
+              onPress={handleFeed}
+              disabled={actionLoading}
+              textStyle={styles.buttonText}
+              style={styles.button}
+              accessibilityLabel="View feed"
+            >
+              View Feed
+            </PremiumButton>
+            <PremiumButton
+              variant="outline"
+              onPress={handleLeave}
+              disabled={actionLoading}
+              textStyle={styles.buttonTextSecondary}
+              style={[styles.button, styles.buttonSecondary]}
+              accessibilityLabel="Leave community"
+            >
+              Leave Community
+            </PremiumButton>
           </>
         )}
 
         {canModerate && (
-          <TouchableOpacity style={styles.buttonOutline} onPress={() => navigation.navigate('Moderation', { communityId })} disabled={actionLoading}>
-            <Text style={styles.buttonOutlineText}>Moderation</Text>
-          </TouchableOpacity>
+          <PremiumButton
+            variant="ghost"
+            onPress={() => navigation.navigate("Moderation", { communityId })}
+            disabled={actionLoading}
+            textStyle={styles.buttonOutlineText}
+            style={styles.buttonOutline}
+            accessibilityLabel="Moderation"
+          >
+            Moderation
+          </PremiumButton>
         )}
       </View>
     </ScrollView>
@@ -193,33 +243,172 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { paddingBottom: 20 },
-  banner: { width: '100%', height: 180, resizeMode: 'cover' },
-  header: { flexDirection: 'row', padding: 16, marginTop: -60, paddingBottom: 16 },
-  icon: { width: 80, height: 80, borderRadius: 40, borderWidth: 3, borderColor: '#fff' },
-  defaultIcon: { backgroundColor: '#007AFF', justifyContent: 'center', alignItems: 'center' },
-  defaultIconText: { color: '#fff', fontSize: 36, fontWeight: 'bold' },
-  headerInfo: { flex: 1, marginLeft: 16, justifyContent: 'center' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  name: { fontSize: 24, fontWeight: 'bold', color: '#000' },
-  privateBadge: { backgroundColor: '#FFF3E0', color: '#E65100', fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  handle: { fontSize: 16, color: '#666', marginBottom: 2 },
-  category: { fontSize: 13, color: '#007AFF', fontWeight: '500' },
-  description: { paddingHorizontal: 16, fontSize: 15, color: '#333', lineHeight: 22, marginBottom: 16 },
-  stats: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 16 },
-  stat: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderColor: '#E5E5E5' },
-  statValue: { fontSize: 18, fontWeight: 'bold', color: '#000', marginBottom: 2 },
-  statLabel: { fontSize: 12, color: '#999' },
-  rules: { paddingHorizontal: 16, marginBottom: 20 },
-  rulesTitle: { fontSize: 14, fontWeight: '600', color: '#000', marginBottom: 8 },
-  rulesText: { fontSize: 14, color: '#333', lineHeight: 20 },
-  actions: { paddingHorizontal: 16, gap: 12 },
-  button: { backgroundColor: '#007AFF', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  buttonSecondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#007AFF', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  buttonTextSecondary: { color: '#007AFF', fontSize: 16, fontWeight: '600' },
-  buttonOutline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#999', paddingVertical: 12, borderRadius: 8, alignItems: 'center', marginTop: 8 },
-  buttonOutlineText: { color: '#666', fontSize: 15, fontWeight: '500' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    paddingBottom: spacing[6],
+  },
+  banner: {
+    width: "100%",
+    height: 180,
+    resizeMode: "cover",
+  },
+  header: {
+    flexDirection: "row",
+    padding: spacing[4],
+    marginTop: -60,
+    paddingBottom: spacing[3],
+  },
+  icon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 3,
+    borderColor: colors.background,
+  },
+  defaultIcon: {
+    backgroundColor: colors.primary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  defaultIconText: {
+    color: colors.textOnPrimary,
+    fontSize: 36,
+    fontWeight: typography.fontWeight.bold,
+  },
+  headerInfo: {
+    flex: 1,
+    marginLeft: spacing[4],
+    justifyContent: "center",
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[2],
+    marginBottom: spacing[1],
+  },
+  name: {
+    fontSize: typography.fontSize["2xl"],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  privateBadge: {
+    backgroundColor: "rgba(139, 92, 246, 0.15)",
+    color: colors.primary,
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[0],
+    borderRadius: radii.md,
+  },
+  handle: {
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    marginBottom: spacing[1],
+  },
+  category: {
+    fontSize: typography.fontSize.sm,
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  description: {
+    paddingHorizontal: spacing[4],
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    lineHeight: typography.lineHeight.relaxed * typography.fontSize.base,
+    marginBottom: spacing[4],
+  },
+  stats: {
+    flexDirection: "row",
+    paddingHorizontal: spacing[4],
+    marginBottom: spacing[4],
+  },
+  stat: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: spacing[3],
+    borderBottomWidth: 2,
+    borderColor: colors.surfaceBorder,
+  },
+  statValue: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing[0],
+  },
+  statLabel: {
+    fontSize: typography.fontSize.xs,
+    color: colors.textMuted,
+  },
+  rules: {
+    paddingHorizontal: spacing[4],
+    marginBottom: spacing[5],
+  },
+  rulesTitle: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textSecondary,
+    marginBottom: spacing[2],
+  },
+  rulesText: {
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    lineHeight: typography.lineHeight.normal * typography.fontSize.base,
+  },
+  actions: {
+    paddingHorizontal: spacing[4],
+    gap: spacing[3],
+  },
+  button: {
+    backgroundColor: colors.primary,
+    paddingVertical: spacing[3],
+    borderRadius: radii.lg,
+    alignItems: "center",
+  },
+  buttonText: {
+    color: colors.textOnPrimary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  buttonSecondary: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    paddingVertical: spacing[3],
+    borderRadius: radii.lg,
+    alignItems: "center",
+    marginTop: spacing[2],
+  },
+  buttonTextSecondary: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  buttonOutline: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    paddingVertical: spacing[2],
+    borderRadius: radii.md,
+    alignItems: "center",
+    marginTop: spacing[2],
+  },
+  buttonOutlineText: {
+    color: colors.textMuted,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.medium,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  errorText: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.base,
+    textAlign: "center",
+    marginTop: spacing[5],
+  },
 });

@@ -1,4 +1,8 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
 export interface OptionChoice<T extends string> {
   value: T;
@@ -36,36 +40,37 @@ export function OptionGroup<T extends string>({ label, options, value, onSelect 
 
 const styles = StyleSheet.create({
   group: {
-    marginBottom: 20,
+    marginBottom: spacing[5],
   },
   groupLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 8,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textSecondary,
+    marginBottom: spacing[2],
   },
   row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing[2],
   },
   chip: {
     borderWidth: 1,
-    borderColor: '#CCCCCC',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    backgroundColor: colors.surface,
   },
   chipSelected: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   chipText: {
-    fontSize: 14,
-    color: '#333333',
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
   },
   chipTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    color: colors.textOnPrimary,
+    fontWeight: typography.fontWeight.semibold,
   },
 });

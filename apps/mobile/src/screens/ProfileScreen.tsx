@@ -17,6 +17,7 @@ import {
   type PrivacySettings,
   type ProfileVisibility,
   type VisibilityScope,
+  type MediaCategory,
 } from "../services/api";
 import { OptionGroup } from "../components/OptionGroup";
 import {
@@ -28,11 +29,16 @@ import {
   type MediaUploadHandle,
   type PickedMedia,
 } from "../services/mediaUpload";
-import type { MediaCategory } from "../services/api";
 import { useAuth } from "../store/AuthContext";
 import { initPushNotifications } from "../services/pushNotifications";
 import { useNavigation } from "@react-navigation/native";
 import SignInPrompt from "../components/SignInPrompt";
+import PremiumCard from "../components/ui/PremiumCard";
+import PremiumButton from "../components/ui/PremiumButton";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
 const PROFILE_VISIBILITY_OPTIONS: {
   value: ProfileVisibility;
@@ -225,8 +231,6 @@ function ProfileScreenInner() {
       setPrivacy(updated);
       setMessage("Privacy settings saved.");
       if (updated.pushNotificationsEnabled) {
-        // (Re)run push init so permission/token registration happen if the
-        // user just turned pushes on. No-op when already initialized.
         void initPushNotifications();
       }
     } catch (err) {
@@ -262,121 +266,151 @@ function ProfileScreenInner() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      {avatarDisplayUrl ? (
-        <Image source={{ uri: avatarDisplayUrl }} style={styles.avatarImage} />
-      ) : profile?.username ? (
-        <View style={styles.avatarPlaceholder}>
-          <Text style={styles.avatarPlaceholderText}>
-            {profile.username.charAt(0).toUpperCase()}
-          </Text>
-        </View>
-      ) : null}
-      <Text style={styles.title}>
-        {profile?.displayName || profile?.username || "Profile"}
-      </Text>
-      {profile?.username ? (
-        <Text style={styles.subtitle}>@{profile.username}</Text>
-      ) : null}
-      {me?.email ? <Text style={styles.subtitle}>{me.email}</Text> : null}
-      {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
-      {profile?.interests && profile.interests.length > 0 ? (
-        <Text style={styles.bio}>
-          Interests: {profile.interests.join(", ")}
-        </Text>
-      ) : null}
-
-      {error ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : null}
-      {message ? (
-        <View style={styles.infoBox}>
-          <Text style={styles.infoText}>{message}</Text>
-        </View>
-      ) : null}
-
-      <Text style={styles.sectionTitle}>Media</Text>
-      <TouchableOpacity
-        style={styles.secondaryButton}
-        onPress={() => handlePickAndUpload("PROFILE_PICTURE")}
-        disabled={!!uploadingCategory}
+    <ScrollView
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
+      <PremiumCard
+        style={styles.profileCard}
+        elevated={true}
+        bordered={true}
+        padding={spacing[5]}
       >
-        <Text style={styles.secondaryButtonText}>Change profile picture</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.secondaryButton}
-        onPress={() => handlePickAndUpload("IMAGE")}
-        disabled={!!uploadingCategory}
-      >
-        <Text style={styles.secondaryButtonText}>Upload image</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.secondaryButton}
-        onPress={() => handlePickAndUpload("VIDEO")}
-        disabled={!!uploadingCategory}
-      >
-        <Text style={styles.secondaryButtonText}>Upload video</Text>
-      </TouchableOpacity>
-
-      {uploadingCategory ? (
-        <View style={styles.uploadBox}>
-          <Text style={styles.uploadLabel}>
-            Uploading{" "}
-            {uploadingCategory === "VIDEO"
-              ? "video"
-              : uploadingCategory === "PROFILE_PICTURE"
-                ? "profile picture"
-                : "image"}
-            ... {Math.round(uploadProgress * 100)}%
-          </Text>
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.round(uploadProgress * 100)}%` as `${number}%`,
-                },
-              ]}
-            />
+        {avatarDisplayUrl ? (
+          <Image
+            source={{ uri: avatarDisplayUrl }}
+            style={styles.avatarImage}
+          />
+        ) : profile?.username ? (
+          <View style={[styles.avatarPlaceholder, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.avatarPlaceholderText, { color: colors.textOnPrimary }]}>
+              {profile.username.charAt(0).toUpperCase()}
+            </Text>
           </View>
-          <TouchableOpacity
-            style={styles.dangerButton}
-            onPress={handleCancelUpload}
-          >
-            <Text style={styles.dangerButtonText}>Cancel upload</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
+        ) : null}
+        <Text style={styles.title}>
+          {profile?.displayName || profile?.username || "Profile"}
+        </Text>
+        {profile?.username ? (
+          <Text style={styles.subtitle}>@{profile.username}</Text>
+        ) : null}
+        {me?.email ? <Text style={styles.subtitle}>{me.email}</Text> : null}
+        {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+        {profile?.interests && profile.interests.length > 0 ? (
+          <Text style={styles.bio}>
+            Interests: {profile.interests.join(", ")}
+          </Text>
+        ) : null}
 
-      {uploadError ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{uploadError}</Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            onPress={handleRetryUpload}
-          >
-            <Text style={styles.retryButtonText}>Retry upload</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
+        {error ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        ) : null}
+        {message ? (
+          <View style={styles.infoBox}>
+            <Text style={styles.infoText}>{message}</Text>
+          </View>
+        ) : null}
 
-      {uploadedImageUrl ? (
-        <Image
-          source={{ uri: uploadedImageUrl }}
-          style={styles.uploadedImage}
-        />
-      ) : null}
+        <Text style={styles.sectionTitle}>Media</Text>
+        <PremiumButton
+          variant="outline"
+          onPress={() => handlePickAndUpload("PROFILE_PICTURE")}
+          disabled={!!uploadingCategory}
+          textStyle={styles.secondaryButtonText}
+          style={styles.secondaryButton}
+          accessibilityLabel="Change profile picture"
+        >
+          Change profile picture
+        </PremiumButton>
+        <PremiumButton
+          variant="outline"
+          onPress={() => handlePickAndUpload("IMAGE")}
+          disabled={!!uploadingCategory}
+          textStyle={styles.secondaryButtonText}
+          style={styles.secondaryButton}
+          accessibilityLabel="Upload image"
+        >
+          Upload image
+        </PremiumButton>
+        <PremiumButton
+          variant="outline"
+          onPress={() => handlePickAndUpload("VIDEO")}
+          disabled={!!uploadingCategory}
+          textStyle={styles.secondaryButtonText}
+          style={styles.secondaryButton}
+          accessibilityLabel="Upload video"
+        >
+          Upload video
+        </PremiumButton>
+
+        {uploadingCategory ? (
+          <View style={styles.uploadBox}>
+            <Text style={styles.uploadLabel}>
+              Uploading{" "}
+              {uploadingCategory === "VIDEO"
+                ? "video"
+                : uploadingCategory === "PROFILE_PICTURE"
+                  ? "profile picture"
+                  : "image"}
+              ... {Math.round(uploadProgress * 100)}%
+            </Text>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${Math.round(uploadProgress * 100)}%` as `${number}%`,
+                  },
+                ]}
+              />
+            </View>
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={handleCancelUpload}
+            >
+              <Text style={styles.cancelButtonText}>Cancel upload</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {uploadError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{uploadError}</Text>
+            <PremiumButton
+              variant="outline"
+              onPress={handleRetryUpload}
+              textStyle={styles.errorButtonText}
+              style={styles.errorButton}
+              accessibilityLabel="Retry upload"
+            >
+              Retry upload
+            </PremiumButton>
+          </View>
+        ) : null}
+
+        {uploadedImageUrl ? (
+          <Image
+            source={{ uri: uploadedImageUrl }}
+            style={styles.uploadedImage}
+          />
+        ) : null}
+      </PremiumCard>
 
       {privacy ? (
-        <>
+        <PremiumCard
+          style={styles.privacyCard}
+          elevated={true}
+          bordered={true}
+          padding={spacing[5]}
+        >
           <Text style={styles.sectionTitle}>Privacy</Text>
           <OptionGroup
             label="Profile visibility"
@@ -384,7 +418,7 @@ function ProfileScreenInner() {
             value={privacy.profileVisibility}
             onSelect={(profileVisibility) =>
               setPrivacy((prev) =>
-                prev ? { ...prev, profileVisibility } : prev,
+                prev ? { ...prev, profileVisibility } : prev
               )
             }
           />
@@ -394,7 +428,7 @@ function ProfileScreenInner() {
             value={privacy.friendRequestPermission}
             onSelect={(friendRequestPermission) =>
               setPrivacy((prev) =>
-                prev ? { ...prev, friendRequestPermission } : prev,
+                prev ? { ...prev, friendRequestPermission } : prev
               )
             }
           />
@@ -404,7 +438,7 @@ function ProfileScreenInner() {
             value={privacy.onlineStatusVisibility}
             onSelect={(onlineStatusVisibility) =>
               setPrivacy((prev) =>
-                prev ? { ...prev, onlineStatusVisibility } : prev,
+                prev ? { ...prev, onlineStatusVisibility } : prev
               )
             }
           />
@@ -414,7 +448,7 @@ function ProfileScreenInner() {
             value={privacy.lastSeenVisibility}
             onSelect={(lastSeenVisibility) =>
               setPrivacy((prev) =>
-                prev ? { ...prev, lastSeenVisibility } : prev,
+                prev ? { ...prev, lastSeenVisibility } : prev
               )
             }
           />
@@ -426,10 +460,11 @@ function ProfileScreenInner() {
               value={privacy.pushNotificationsEnabled}
               onValueChange={(pushNotificationsEnabled) =>
                 setPrivacy((prev) =>
-                  prev ? { ...prev, pushNotificationsEnabled } : prev,
+                  prev ? { ...prev, pushNotificationsEnabled } : prev
                 )
               }
               disabled={saving}
+              trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
             />
           </View>
           <View style={styles.switchRow}>
@@ -440,10 +475,11 @@ function ProfileScreenInner() {
               value={privacy.showMessagePreview}
               onValueChange={(showMessagePreview) =>
                 setPrivacy((prev) =>
-                  prev ? { ...prev, showMessagePreview } : prev,
+                  prev ? { ...prev, showMessagePreview } : prev
                 )
               }
               disabled={saving || !privacy.pushNotificationsEnabled}
+              trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
             />
           </View>
           <View style={styles.switchRow}>
@@ -452,65 +488,84 @@ function ProfileScreenInner() {
               value={privacy.isDiscoverable}
               onValueChange={(isDiscoverable) =>
                 setPrivacy((prev) =>
-                  prev ? { ...prev, isDiscoverable } : prev,
+                  prev ? { ...prev, isDiscoverable } : prev
                 )
               }
               disabled={saving}
+              trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
             />
           </View>
-          <TouchableOpacity
-            style={[styles.button, saving && styles.buttonDisabled]}
+          <PremiumButton
+            variant="primary"
             onPress={handleSavePrivacy}
             disabled={saving}
+            textStyle={styles.buttonText}
+            style={styles.button}
+            accessibilityLabel="Save privacy settings"
           >
             {saving ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.textOnPrimary} style={styles.savingSpinner} />
             ) : (
               <Text style={styles.buttonText}>Save privacy</Text>
             )}
-          </TouchableOpacity>
-        </>
+          </PremiumButton>
+        </PremiumCard>
       ) : null}
 
-      <TouchableOpacity
-        style={styles.secondaryButton}
+      <PremiumButton
+        variant="outline"
         onPress={() => navigation.navigate("BlockedUsers")}
         disabled={loading}
+        textStyle={styles.secondaryButtonText}
+        style={styles.secondaryButton}
+        accessibilityLabel="Blocked users"
       >
-        <Text style={styles.secondaryButtonText}>Blocked users</Text>
-      </TouchableOpacity>
+        Blocked users
+      </PremiumButton>
       {(user?.role === "ADMIN" || user?.role === "ARCHITECT") && (
-        <TouchableOpacity
-          style={styles.secondaryButton}
+        <PremiumButton
+          variant="outline"
           onPress={() => navigation.navigate("AdminEntry")}
           disabled={loading}
+          textStyle={styles.secondaryButtonText}
+          style={styles.secondaryButton}
+          accessibilityLabel="Admin Panel"
         >
-          <Text style={styles.secondaryButtonText}>Admin Panel</Text>
-        </TouchableOpacity>
+          Admin Panel
+        </PremiumButton>
       )}
       {user?.role === "ARCHITECT" && (
-        <TouchableOpacity
-          style={styles.secondaryButton}
+        <PremiumButton
+          variant="outline"
           onPress={() => navigation.navigate("Vault")}
           disabled={loading}
+          textStyle={styles.secondaryButtonText}
+          style={styles.secondaryButton}
+          accessibilityLabel="Architect Vault"
         >
-          <Text style={styles.secondaryButtonText}>Architect Vault</Text>
-        </TouchableOpacity>
+          Architect Vault
+        </PremiumButton>
       )}
-      <TouchableOpacity
-        style={styles.secondaryButton}
+      <PremiumButton
+        variant="outline"
         onPress={load}
         disabled={loading}
-      >
-        <Text style={styles.secondaryButtonText}>Reload profile</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
+        textStyle={styles.secondaryButtonText}
         style={styles.secondaryButton}
+        accessibilityLabel="Reload profile"
+      >
+        Reload profile
+      </PremiumButton>
+      <PremiumButton
+        variant="outline"
         onPress={() => logout()}
         disabled={loading}
+        textStyle={styles.secondaryButtonText}
+        style={styles.secondaryButton}
+        accessibilityLabel="Log out"
       >
-        <Text style={styles.secondaryButtonText}>Log out</Text>
-      </TouchableOpacity>
+        Log out
+      </PremiumButton>
       <TouchableOpacity
         style={styles.dangerButton}
         onPress={handleLogoutAll}
@@ -518,6 +573,8 @@ function ProfileScreenInner() {
       >
         <Text style={styles.dangerButtonText}>Log out of all devices</Text>
       </TouchableOpacity>
+
+      <View style={styles.spacer} />
     </ScrollView>
   );
 }
@@ -529,156 +586,176 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   container: {
-    padding: 24,
+    paddingBottom: spacing[6],
+  },
+  profileCard: {
+    marginBottom: spacing[5],
+    alignItems: "center",
   },
   title: {
-    fontSize: 28,
-    fontWeight: "bold",
-    marginBottom: 4,
+    fontSize: typography.fontSize["3xl"],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing[1],
   },
   subtitle: {
-    fontSize: 15,
-    color: "#666666",
-    marginBottom: 4,
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
+    marginBottom: spacing[1],
   },
   bio: {
-    fontSize: 16,
-    color: "#333333",
-    marginTop: 12,
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    marginTop: spacing[3],
+    textAlign: "center",
   },
   sectionTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    marginTop: 28,
-    marginBottom: 16,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginTop: spacing[5],
+    marginBottom: spacing[3],
   },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 10,
+    paddingVertical: spacing[3],
   },
   switchLabel: {
-    fontSize: 16,
-    color: "#333333",
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
     flexShrink: 1,
-    paddingRight: 12,
+    paddingRight: spacing[3],
   },
   button: {
-    backgroundColor: "#007AFF",
-    borderRadius: 8,
-    paddingVertical: 14,
+    backgroundColor: colors.primary,
+    borderRadius: radii.lg,
+    paddingVertical: spacing[3],
     alignItems: "center",
-    marginBottom: 12,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
+    marginBottom: spacing[3],
   },
   buttonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
+    color: colors.textOnPrimary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: "#007AFF",
-    borderRadius: 8,
-    paddingVertical: 14,
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.lg,
+    paddingVertical: spacing[3],
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: spacing[3],
   },
   secondaryButtonText: {
-    color: "#007AFF",
-    fontSize: 16,
-    fontWeight: "600",
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
   },
   dangerButton: {
     borderWidth: 1,
-    borderColor: "#B3261E",
-    borderRadius: 8,
-    paddingVertical: 14,
+    borderColor: colors.error,
+    borderRadius: radii.lg,
+    paddingVertical: spacing[3],
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: spacing[3],
   },
   dangerButtonText: {
-    color: "#B3261E",
-    fontSize: 16,
-    fontWeight: "600",
+    color: colors.error,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
   },
   errorBox: {
-    backgroundColor: "#FDECEC",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 16,
+    backgroundColor: "rgba(248, 113, 113, 0.1)",
+    borderRadius: radii.md,
+    padding: spacing[3],
+    marginTop: spacing[3],
   },
   errorText: {
-    color: "#B3261E",
-    fontSize: 14,
+    color: colors.error,
+    fontSize: typography.fontSize.sm,
   },
   infoBox: {
-    backgroundColor: "#EAF4FF",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 16,
+    backgroundColor: "rgba(139, 92, 246, 0.1)",
+    borderRadius: radii.md,
+    padding: spacing[3],
+    marginTop: spacing[3],
   },
   infoText: {
-    color: "#0057B8",
-    fontSize: 14,
+    color: colors.primary,
+    fontSize: typography.fontSize.sm,
   },
   avatarImage: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    marginBottom: 16,
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    marginBottom: spacing[3],
   },
   avatarPlaceholder: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: "#EAF4FF",
+    width: 104,
+    height: 104,
+    borderRadius: 52,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    marginBottom: spacing[3],
   },
   avatarPlaceholderText: {
     fontSize: 36,
-    fontWeight: "bold",
-    color: "#007AFF",
+    fontWeight: typography.fontWeight.bold,
   },
   uploadBox: {
-    marginTop: 4,
-    marginBottom: 12,
+    marginTop: spacing[2],
+    marginBottom: spacing[3],
   },
   uploadLabel: {
-    fontSize: 15,
-    color: "#333333",
-    marginBottom: 8,
+    fontSize: typography.fontSize.base,
+    color: colors.textSecondary,
+    marginBottom: spacing[2],
   },
   progressTrack: {
     height: 8,
-    borderRadius: 4,
-    backgroundColor: "#E5E5E5",
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceBorder,
     overflow: "hidden",
-    marginBottom: 12,
+    marginBottom: spacing[3],
   },
   progressFill: {
     height: 8,
-    backgroundColor: "#007AFF",
+    backgroundColor: colors.primary,
   },
-  retryButton: {
-    marginTop: 8,
+  cancelButton: {
+    paddingVertical: spacing[2],
+    alignItems: "center",
   },
-  retryButtonText: {
-    color: "#B3261E",
-    fontSize: 15,
-    fontWeight: "600",
+  cancelButtonText: {
+    color: colors.error,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  errorButton: {
+    marginTop: spacing[2],
+  },
+  errorButtonText: {
+    color: colors.error,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
   },
   uploadedImage: {
     width: "100%",
     height: 200,
-    borderRadius: 8,
-    marginTop: 12,
-    marginBottom: 12,
+    borderRadius: radii.lg,
+    marginTop: spacing[3],
+    marginBottom: spacing[3],
     resizeMode: "cover",
+  },
+  privacyCard: {
+    marginBottom: spacing[5],
+  },
+  savingSpinner: {
+    marginLeft: spacing[2],
+  },
+  spacer: {
+    height: spacing[6],
   },
 });

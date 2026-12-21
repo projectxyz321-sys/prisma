@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Button,
   FlatList,
   SafeAreaView,
   ScrollView,
@@ -31,6 +30,13 @@ import {
   onBluetoothError,
   type BluetoothDevice,
 } from "../modules/bluetooth";
+import PremiumCard from "../components/ui/PremiumCard";
+import PremiumButton from "../components/ui/PremiumButton";
+import StateBlock from "../components/ui/StateBlock";
+import { colors } from "../theme/colors";
+import { radii } from "../theme/radii";
+import { spacing } from "../theme/spacing";
+import { typography } from "../theme/typography";
 
 export default function BluetoothDiscoveryScreen({
   navigation,
@@ -204,8 +210,7 @@ export default function BluetoothDiscoveryScreen({
   if (supported === null) {
     return (
       <SafeAreaView style={styles.container}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.muted}>Checking Bluetooth support…</Text>
+        <StateBlock type="loading" title="Checking Bluetooth support…" />
       </SafeAreaView>
     );
   }
@@ -213,9 +218,11 @@ export default function BluetoothDiscoveryScreen({
   if (!supported) {
     return (
       <SafeAreaView style={styles.container}>
-        <Text style={styles.errorText}>
-          Bluetooth Nearby Chat is only available on Android.
-        </Text>
+        <StateBlock
+          type="error"
+          title="Not available"
+          subtitle="Bluetooth Nearby Chat is only available on Android."
+        />
       </SafeAreaView>
     );
   }
@@ -223,7 +230,12 @@ export default function BluetoothDiscoveryScreen({
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.card}>
+        <PremiumCard
+          style={styles.headerCard}
+          elevated={true}
+          bordered={true}
+          padding={spacing[4]}
+        >
           <Text style={styles.sectionTitle}>Bluetooth Nearby Chat</Text>
           <Text style={styles.muted}>
             Anonymous peer-to-peer chat over Bluetooth (Nearby Connections)
@@ -231,7 +243,7 @@ export default function BluetoothDiscoveryScreen({
 
           {permissionsGranted === null ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" />
+              <ActivityIndicator size="small" color={colors.primary} />
               <Text style={styles.muted}>Checking permissions…</Text>
             </View>
           ) : permissionsGranted === false ? (
@@ -239,11 +251,15 @@ export default function BluetoothDiscoveryScreen({
               <Text style={styles.permissionsText}>
                 Bluetooth permissions not granted.
               </Text>
-              <Button
-                title="Check Permissions"
+              <PremiumButton
+                variant="outline"
                 onPress={handleRequestPermissions}
-                color="#007AFF"
-              />
+                textStyle={styles.permissionsButtonText}
+                style={styles.permissionsButton}
+                accessibilityLabel="Check Bluetooth permissions"
+              >
+                Check Permissions
+              </PremiumButton>
             </View>
           ) : null}
 
@@ -297,10 +313,15 @@ export default function BluetoothDiscoveryScreen({
                   : "Idle — start advertising or discovery."}
             </Text>
           </View>
-        </View>
+        </PremiumCard>
 
         {pendingRequests.length > 0 && (
-          <View style={styles.card}>
+          <PremiumCard
+            style={styles.requestCard}
+            elevated={true}
+            bordered={true}
+            padding={spacing[4]}
+          >
             <Text style={styles.sectionTitle}>Incoming Requests</Text>
             {pendingRequests.map((req: { endpointId: string; deviceName: string }) => (
               <View key={req.endpointId} style={styles.requestRow}>
@@ -334,14 +355,19 @@ export default function BluetoothDiscoveryScreen({
                 </View>
               </View>
             ))}
-          </View>
+          </PremiumCard>
         )}
 
-        <View style={styles.card}>
+        <PremiumCard
+          style={styles.devicesCard}
+          elevated={true}
+          bordered={true}
+          padding={spacing[4]}
+        >
           <Text style={styles.sectionTitle}>Nearby Devices</Text>
           {(mode === "discover" && devices.length === 0) ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" />
+              <ActivityIndicator size="small" color={colors.primary} />
               <Text style={styles.muted}>Scanning…</Text>
             </View>
           ) : devices.length === 0 ? (
@@ -377,9 +403,14 @@ export default function BluetoothDiscoveryScreen({
               }}
             />
           )}
-        </View>
+        </PremiumCard>
 
-        <View style={styles.card}>
+        <PremiumCard
+          style={styles.peersCard}
+          elevated={true}
+          bordered={true}
+          padding={spacing[4]}
+        >
           <Text style={styles.sectionTitle}>Connected Peers</Text>
           {connectedPeers.length === 0 ? (
             <Text style={styles.muted}>No active connections.</Text>
@@ -400,17 +431,21 @@ export default function BluetoothDiscoveryScreen({
                     <TouchableOpacity
                       style={styles.disconnectButton}
                       onPress={() => {
-                        void disconnectAll().catch((err: any) => setError(err.message));
+                        void disconnectAll().catch((err: any) =>
+                          setError(err.message)
+                        );
                       }}
                     >
-                      <Text style={styles.disconnectButtonText}>Disconnect All</Text>
+                      <Text style={styles.disconnectButtonText}>
+                        Disconnect All
+                      </Text>
                     </TouchableOpacity>
                   </TouchableOpacity>
                 );
               }}
             />
           )}
-        </View>
+        </PremiumCard>
 
         <View style={styles.spacer} />
       </ScrollView>
@@ -421,203 +456,216 @@ export default function BluetoothDiscoveryScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAFAFA",
+    backgroundColor: colors.background,
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 80,
+    padding: spacing[4],
+    paddingBottom: spacing[8],
   },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+  headerCard: {
+    marginBottom: spacing[3],
+  },
+  requestCard: {
+    marginBottom: spacing[3],
+  },
+  devicesCard: {
+    marginBottom: spacing[3],
+  },
+  peersCard: {
+    marginBottom: spacing[3],
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginBottom: 8,
-    color: "#111",
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing[2],
   },
   muted: {
-    color: "#666",
-    fontSize: 13,
-    marginBottom: 8,
+    color: colors.textMuted,
+    fontSize: typography.fontSize.sm,
+    marginBottom: spacing[2],
   },
   loadingRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingVertical: 8,
+    gap: spacing[2],
+    paddingVertical: spacing[1],
   },
   errorText: {
-    color: "#D64545",
-    fontSize: 14,
+    color: colors.error,
+    fontSize: typography.fontSize.base,
     textAlign: "center",
-    marginTop: 20,
+    marginTop: spacing[5],
   },
   permissionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginTop: 10,
+    gap: spacing[3],
+    marginTop: spacing[3],
   },
   permissionsText: {
-    fontSize: 13,
-    color: "#D64545",
+    fontSize: typography.fontSize.sm,
+    color: colors.textSecondary,
+  },
+  permissionsButton: {
+    flex: 1,
+    borderRadius: radii.md,
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
+  },
+  permissionsButtonText: {
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.sm,
   },
   errorStrip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF1F1",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: 10,
+    backgroundColor: "rgba(248, 113, 113, 0.1)",
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: radii.md,
+    marginTop: spacing[3],
   },
   errorStripText: {
-    color: "#D64545",
-    fontSize: 13,
+    color: colors.error,
+    fontSize: typography.fontSize.sm,
     flex: 1,
   },
   modeControls: {
-    marginTop: 12,
+    marginTop: spacing[4],
   },
   modeTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    marginBottom: 6,
-    color: "#333",
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textSecondary,
+    marginBottom: spacing[2],
   },
   aliasInput: {
     borderWidth: 1,
-    borderColor: "#D1D1D6",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    marginBottom: 12,
-    color: "#111",
+    borderColor: colors.surfaceBorder,
+    borderRadius: radii.lg,
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    fontSize: typography.fontSize.base,
+    marginBottom: spacing[3],
+    color: colors.textPrimary,
+    backgroundColor: colors.surface,
   },
   buttonsRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: spacing[2],
   },
   modeButton: {
     flex: 1,
-    backgroundColor: "#F2F2F2",
-    borderRadius: 8,
-    paddingVertical: 10,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.lg,
+    paddingVertical: spacing[3],
     alignItems: "center",
   },
   modeButtonActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: colors.primary,
   },
   modeButtonText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#FFFFFF",
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textPrimary,
   },
   requestRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: spacing[2],
     borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
+    borderBottomColor: colors.surfaceBorder,
   },
   requestText: {
-    fontSize: 14,
-    color: "#111",
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
     flex: 1,
   },
   requestButtons: {
     flexDirection: "row",
-    gap: 8,
+    gap: spacing[2],
   },
   rejectButton: {
-    backgroundColor: "#F2F2F2",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
   },
   rejectButtonText: {
-    color: "#D64545",
-    fontWeight: "600",
-    fontSize: 12,
+    color: colors.error,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.sm,
   },
   acceptButton: {
-    backgroundColor: "#E3F2FD",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: colors.primaryLight,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
   },
   acceptButtonText: {
-    color: "#007AFF",
-    fontWeight: "600",
-    fontSize: 12,
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.sm,
   },
   deviceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: spacing[2],
     borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
+    borderBottomColor: colors.surfaceBorder,
   },
   deviceRowConnected: {
-    borderLeftColor: "#007AFF",
+    borderLeftColor: colors.primary,
     borderLeftWidth: 3,
-    paddingLeft: 13,
+    paddingLeft: spacing[3],
   },
   deviceInfo: {
     flex: 1,
   },
   deviceName: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#111",
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.textPrimary,
   },
   deviceId: {
-    fontSize: 11,
-    color: "#999",
-    marginTop: 2,
+    fontSize: typography.fontSize.xs,
+    color: colors.textMuted,
+    marginTop: spacing[0],
   },
   deviceStatus: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#007AFF",
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary,
   },
   connectedRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: spacing[2],
     borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
+    borderBottomColor: colors.surfaceBorder,
   },
   connectedName: {
-    fontSize: 14,
-    color: "#111",
-    fontWeight: "600",
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
+    fontWeight: typography.fontWeight.semibold,
   },
   disconnectButton: {
-    backgroundColor: "#F2F2F2",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing[2],
+    paddingVertical: spacing[1],
   },
   disconnectButtonText: {
-    color: "#D64545",
-    fontWeight: "600",
-    fontSize: 12,
+    color: colors.error,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.sm,
   },
   spacer: {
-    height: 20,
+    height: spacing[6],
   },
 });

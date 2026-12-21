@@ -139,7 +139,7 @@ export default function CommunityChatScreen({ route }: any) {
 
   const renderMessage = ({ item }: { item: CommunityChatMessage }) => {
     const isOwn = item.senderId === user.id;
-    const isOptimistic = item.id.startsWith('optimistic-');
+    const isOptimistic = item.id?.startsWith("optimistic-") ?? false;
 
     return (
       <View style={[styles.messageContainer, isOwn && styles.messageOwn]}>
@@ -182,7 +182,11 @@ export default function CommunityChatScreen({ route }: any) {
         ref={flatListRef}
         data={messages}
         renderItem={renderMessage}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) =>
+          item.id ??
+          item.clientMessageId ??
+          `${item.chatId}-${item.senderId}-${item.createdAt}`
+        }
         inverted
         onEndReached={handleLoadMore}
         onEndReachedThreshold={0.3}

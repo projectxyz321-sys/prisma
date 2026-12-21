@@ -1,5 +1,4 @@
 import React, { useEffect } from "react";
-import { Text } from "react-native";
 import {
   NavigationContainer,
   createNavigationContainerRef,
@@ -40,6 +39,7 @@ import RestrictionsScreen from "./src/screens/vault/RestrictionsScreen";
 import SecurityCaseFileScreen from "./src/screens/vault/SecurityCaseFileScreen";
 import BluetoothDiscoveryScreen from "./src/screens/BluetoothDiscoveryScreen";
 import BluetoothChatScreen from "./src/screens/BluetoothChatScreen";
+import PremiumTabBar from "./src/components/ui/PremiumTabBar";
 import { AuthProvider, useAuth } from "./src/store/AuthContext";
 import {
   flushPendingFriendRequestTap,
@@ -229,41 +229,39 @@ function MainTabs() {
   return (
     <Tab.Navigator
       screenOptions={{
-        tabBarActiveTintColor: "#007AFF",
-        tabBarInactiveTintColor: "#999999",
-        tabBarStyle: { borderTopWidth: 1, borderColor: "#E5E5E5" },
         headerShown: false,
       }}
+      tabBar={(props) => <PremiumTabBar {...props} />}
     >
       <Tab.Screen
         name="Home"
         component={HomeStack}
-        options={{ title: "Home", tabBarIcon: () => <Text>H</Text> }}
+        options={{ title: "Home" }}
       />
       <Tab.Screen
         name="Discover"
         component={DiscoverStack}
-        options={{ title: "Find People", tabBarIcon: () => <Text>D</Text> }}
+        options={{ title: "Find People" }}
       />
       <Tab.Screen
         name="Chats"
         component={ChatsStack}
-        options={{ title: "Chats", tabBarIcon: () => <Text>C</Text> }}
+        options={{ title: "Chats" }}
       />
       <Tab.Screen
         name="Communities"
         component={CommunitiesStack}
-        options={{ title: "Communities", tabBarIcon: () => <Text>M</Text> }}
+        options={{ title: "Communities" }}
       />
       <Tab.Screen
         name="Bluetooth"
         component={BluetoothStack}
-        options={{ title: "Bluetooth", tabBarIcon: () => <Text>B</Text> }}
+        options={{ title: "Bluetooth" }}
       />
       <Tab.Screen
         name="Profile"
         component={ProfileStack}
-        options={{ title: "Profile", tabBarIcon: () => <Text>P</Text> }}
+        options={{ title: "Profile" }}
       />
     </Tab.Navigator>
   );
