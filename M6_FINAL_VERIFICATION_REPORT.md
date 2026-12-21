@@ -316,3 +316,12 @@ This addendum supersedes the earlier "Do not start Phase 12 or Bluetooth" note. 
 - Metro Android bundle 404 unresolved (dev-server only; production builds unaffected).
 - Final Bluetooth-enabled APK not yet produced - requires CI run (push) or EAS quota reset. `apps/mobile/app-debug.apk` is the old Bluetooth-less build and must not be shipped.
 - Local Gradle build blocked by Windows MAX_PATH (not a code issue).
+
+## Final Bluetooth-Enabled APK (CI build, 2026-12-21)
+
+- GitHub Actions run `50725718389` (workflow `Build Android APK`, branch `master`) completed **success** after the push that included the post-prebuild native restore script.
+- Artifact `app-debug-apk` (id `17406898624`, 82,726,536-byte zip, retention 7 days) downloaded and extracted.
+- Final APK saved at `dist\app-debug.apk` (211,651,626 bytes, debug build).
+- Verification: `NearbyConnectionsModule` string found compiled in `classes5.dex`, confirming the PRISMA Nearby Connections native module is included in the APK.
+- EAS quota for `project321` remains exhausted until 2027-01-01; this CI build is the final deliverable path.
+- `apps/mobile/app-debug.apk` (old Bluetooth-less build) remains unused and must not be shipped.
