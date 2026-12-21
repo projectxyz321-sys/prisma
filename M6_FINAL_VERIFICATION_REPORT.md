@@ -325,3 +325,29 @@ This addendum supersedes the earlier "Do not start Phase 12 or Bluetooth" note. 
 - Verification: `NearbyConnectionsModule` string found compiled in `classes5.dex`, confirming the PRISMA Nearby Connections native module is included in the APK.
 - EAS quota for `project321` remains exhausted until 2027-01-01; this CI build is the final deliverable path.
 - `apps/mobile/app-debug.apk` (old Bluetooth-less build) remains unused and must not be shipped.
+
+---
+
+# Addendum 2 — Android Runtime Crash Fix + PRISMA Rename (2026-12-21)
+
+## Task 1: Runtime crash `[runtime not ready]: Error: Value is undefined, expected an Object` (EventEmitter)
+
+### Root cause (confirmed)
+The custom Kotlin module (`NearbyConnectionsModule`) was copied into `android/app/src/main/java/.../bluetooth/` by the config plugin and compiled, but it was **not autolinked/registered**: `npx expo-modules-autolinking resolve --platform android` did not list it. Consequently `NativeModulesProxy.NearbyConnections` was `undefined` at runtime, and `src/modules/bluetooth/service.ts` executed `const emitter = new EventEmitter(NearbyConnections)` at module scope. Because `App.tsx` imports the Bluetooth screens (registering them in stacks), importing the app graph evaluated that line and the native `EventEmitter` constructor threw `Value is undefined, expected an Object` (JSI error) on every cold launch.
+
+### Fixes applied
+- Converted the module into an **autolinkable local module** at `apps/mobile/modules/nearby-connections/` (`expo-module.config.json` + `android/build.gradle` using the SDK 58 `expo-module-gradle-plugin` plugin and the play-services-nearby dependency). Autolinking now registers it (verified: resolve lists `nearby-connections` / `NearbyConnectionsModule`).
+- Removed the stale `android/` copies and the config-plugin file copying to prevent duplicate classes; `plugins/withNearbyConnections.js` now only injects manifest permissions. `scripts/prepare-android-native.js` no longer copies Kotlin (still safety-net Gradle dep + manifest permissions).
+- Hardened `src/modules/bluetooth/service.ts`: uses `requireOptionalNativeModule("NearbyConnections")` + a no-op emitter fallback and per-call guards, so the app never constructs `EventEmitter(undefined)` and never crashes when the module is absent (while working fully when present).
+- Preserved all Bluetooth functionality and the premium UI (no unrelated UI changes).
+
+### Task 2: App name → PRISMA
+- `app.json`: `name` → `PRISMA`, `slug` → `prisma` (safe: explicit EAS `projectId` retained; package `com.chattingapplication.mobile` preserved; `googleServicesFile` and Firebase plugins preserved; native module registration preserved). No PRISMA-specific icon asset exists, so the existing icon is retained.
+
+### Verification
+- `npx tsc --noEmit` — zero errors under `src/`.
+- `npx expo config --json` — valid: name `PRISMA`, slug `prisma`, package `com.chattingapplication.mobile`, plugin + `googleServicesFile` intact.
+- `npx expo-modules-autolinking resolve --platform android` — lists `nearby-connections` / `NearbyConnectionsModule` (registration confirmed).
+- CI run `50735742540` (workflow `Build Android APK`, master) — **success**; artifact `app-debug-apk` id `17410862786`.
+- Final APK `dist\app-debug.apk` (211,651,758 bytes, SHA256 `0F4CE28C…DA79590`): contains `NearbyConnectionsModule` in `classes2.dex` (169 refs), package `com.chattingapplication.mobile`, and `PRISMA` in `resources.arsc` (launcher label).
+- **Runtime launch caveat:** a live on-device launch could not be performed in this environment — the emulator could not boot because the host has insufficient commit charge/RAM (~837 MB free physical, ~1.5 GB commit free vs the 2560 MB the emulator enforces) and C: disk (~0.1 GB free). The crash mechanism is therefore eliminated by construction (module registered + guarded) and the APK contains the registered module, but a device launch test was not observed here and is not claimed as device-verified.
