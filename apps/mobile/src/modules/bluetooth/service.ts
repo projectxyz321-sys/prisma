@@ -1,15 +1,49 @@
 import {
-  NativeModulesProxy,
   EventEmitter,
+  requireOptionalNativeModule,
 } from "expo-modules-core";
 import { Platform } from "react-native";
 import type { BluetoothDevice, BluetoothError } from "./types";
 
-const { NearbyConnections } = NativeModulesProxy as any;
+type NearbyModule = any;
 
-const emitter = new EventEmitter(NearbyConnections);
+// Resolve the native module defensively. It is registered by the autolinkable
+// local module (`modules/nearby-connections`) but may be absent (web, stale
+// build, or a build without the module), so never assume it exists.
+const NearbyConnections: NearbyModule | null =
+  Platform.OS === "android"
+    ? requireOptionalNativeModule<NearbyModule>("NearbyConnections")
+    : null;
+
+const MODULE_AVAILABLE = NearbyConnections != null;
 
 const SUPPORTED = Platform.OS === "android";
+
+// A no-op emitter keeps module-level subscriptions safe when the native
+// module is missing (previously `new EventEmitter(undefined)` threw
+// "Value is undefined, expected an Object" at import time).
+const emitter = (MODULE_AVAILABLE
+  ? new EventEmitter(NearbyConnections as any)
+  : {
+      addListener: (
+        _eventName: string,
+        _listener: (payload: any) => void
+      ) => ({ remove: () => {} }),
+    }) as {
+  addListener: (
+    eventName: string,
+    listener: (payload: any) => void
+  ) => { remove: () => void };
+};
+
+function requireModule(): NearbyModule {
+  if (!MODULE_AVAILABLE || !NearbyConnections) {
+    throw new Error(
+      "Nearby Connections native module is not available in this build."
+    );
+  }
+  return NearbyConnections;
+}
 
 let listeners: (() => void)[] = [];
 
@@ -44,33 +78,33 @@ export function isSupported(): boolean {
 }
 
 export async function hasPermissions(): Promise<boolean> {
-  if (!SUPPORTED) return false;
-  return NearbyConnections.hasBluetoothPermissions();
+  if (!SUPPORTED || !MODULE_AVAILABLE) return false;
+  return requireModule().hasBluetoothPermissions();
 }
 
 export async function startAdvertising(alias?: string): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.startAdvertising(alias ?? "Anonymous");
+  await requireModule().startAdvertising(alias ?? "Anonymous");
 }
 
 export async function stopAdvertising(): Promise<void> {
   if (!SUPPORTED) return;
-  await NearbyConnections.stopAdvertising();
+  await requireModule().stopAdvertising();
 }
 
 export async function startDiscovery(): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.startDiscovery();
+  await requireModule().startDiscovery();
 }
 
 export async function stopDiscovery(): Promise<void> {
   if (!SUPPORTED) return;
-  await NearbyConnections.stopDiscovery();
+  await requireModule().stopDiscovery();
 }
 
 export async function getDiscoveredDevices(): Promise<BluetoothDevice[]> {
-  if (!SUPPORTED) return [];
-  const result = await NearbyConnections.getDiscoveredDevices();
+  if (!SUPPORTED || !MODULE_AVAILABLE) return [];
+  const result = await requireModule().getDiscoveredDevices();
   return (result as any[]).map((d: any) => ({
     id: d.endpointId,
     name: d.deviceName,
@@ -78,8 +112,8 @@ export async function getDiscoveredDevices(): Promise<BluetoothDevice[]> {
 }
 
 export async function getConnectedEndpoints(): Promise<string[]> {
-  if (!SUPPORTED) return [];
-  return NearbyConnections.getConnectedEndpoints();
+  if (!SUPPORTED || !MODULE_AVAILABLE) return [];
+  return requireModule().getConnectedEndpoints();
 }
 
 export async function requestConnection(
@@ -87,17 +121,17 @@ export async function requestConnection(
   alias?: string
 ): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.requestConnection(endpointId, alias ?? "Anonymous");
+  await requireModule().requestConnection(endpointId, alias ?? "Anonymous");
 }
 
 export async function acceptConnection(endpointId: string): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.acceptConnection(endpointId);
+  await requireModule().acceptConnection(endpointId);
 }
 
 export async function rejectConnection(endpointId: string): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.rejectConnection(endpointId);
+  await requireModule().rejectConnection(endpointId);
 }
 
 export async function sendMessage(
@@ -105,12 +139,12 @@ export async function sendMessage(
   message: string
 ): Promise<void> {
   if (!SUPPORTED) throw new Error("Bluetooth not supported on this platform");
-  await NearbyConnections.sendMessage(endpointId, message);
+  await requireModule().sendMessage(endpointId, message);
 }
 
 export async function disconnect(endpointId: string): Promise<void> {
   if (!SUPPORTED) return;
-  await NearbyConnections.disconnect(endpointId);
+  await requireModule().disconnect(endpointId);
 }
 
 export async function disconnectAll(): Promise<void> {
@@ -198,12 +232,9 @@ export function onConnectionClosedDevice(
 ): () => void {
   if (!SUPPORTED) return () => {};
   onConnectionClosed = handler;
-  const sub = (emitter as any).addListener(
-    "onConnectionClosed",
-    (e: any) => {
-      onConnectionClosed?.(e.endpointId);
-    }
-  );
+  const sub = (emitter as any).addListener("onConnectionClosed", (e: any) => {
+    onConnectionClosed?.(e.endpointId);
+  });
   listeners.push(sub.remove);
   return sub.remove;
 }

@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.library'
+    id 'expo-module-gradle-plugin'
+}
+
+group = 'com.chattingapplication.mobile.bluetooth'
+version = '1.0.0'
+
+android {
+    namespace 'com.chattingapplication.mobile.bluetooth'
+    defaultConfig {
+        versionCode 1
+        versionName '1.0.0'
+    }
+    lintOptions {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation implementation('com.google.android.gms:play-services-nearby:19.1.0')
+}

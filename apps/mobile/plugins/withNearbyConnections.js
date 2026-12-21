@@ -1,89 +1,44 @@
-const fs = require("fs");
-const path = require("path");
-const { createRunOncePlugin, withAndroidManifest, withAppBuildGradle, withDangerousMod } = require("expo/config-plugins");
+const { createRunOncePlugin, withAndroidManifest } = require("expo/config-plugins");
 
-const NEARBY_DEPENDENCY = 'implementation("com.google.android.gms:play-services-nearby:19.1.0")';
-
-const withNearbyConnectionsGradle = (config) => {
-  return withAppBuildGradle(config, (cfg) => {
-    const contents = cfg.modResults.contents;
-    if (!contents.includes('play-services-nearby')) {
-      cfg.modResults.contents = contents.replace(
-        /(implementation\("com\.facebook\.react:react-android"\))/,
-        `$1\n\n    ${NEARBY_DEPENDENCY}`
-      );
-    }
-    return cfg;
-  });
-};
+// The Nearby Connections Kotlin module and its Gradle dependency live in the
+// autolinkable local module at `modules/nearby-connections`. This plugin only
+// injects the required Bluetooth permissions into the Android manifest.
+const PERMISSIONS = [
+  "android.permission.BLUETOOTH",
+  "android.permission.BLUETOOTH_ADMIN",
+  "android.permission.BLUETOOTH_CONNECT",
+  "android.permission.BLUETOOTH_SCAN",
+  "android.permission.BLUETOOTH_ADVERTISE",
+  "android.permission.ACCESS_FINE_LOCATION",
+  "android.permission.ACCESS_WIFI_STATE",
+  "android.permission.CHANGE_WIFI_STATE",
+  "android.permission.NEARBY_WIFI_DEVICES",
+];
 
 const withNearbyConnectionsManifest = (config) => {
   return withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults;
 
-    const permissions = [
-      "android.permission.BLUETOOTH",
-      "android.permission.BLUETOOTH_ADMIN",
-      "android.permission.BLUETOOTH_CONNECT",
-      "android.permission.BLUETOOTH_SCAN",
-      "android.permission.BLUETOOTH_ADVERTISE",
-      "android.permission.ACCESS_FINE_LOCATION",
-      "android.permission.ACCESS_WIFI_STATE",
-      "android.permission.CHANGE_WIFI_STATE",
-    ];
-
-    const usrPerm = 'uses-permission';
-    if (!manifest.manifest.hasOwnProperty(usrPerm)) {
-      manifest.manifest[usrPerm] = [];
+    if (!manifest.manifest.hasOwnProperty("uses-permission")) {
+      manifest.manifest["uses-permission"] = [];
     }
-    const existing = manifest.manifest[usrPerm].map(
-      (p) => p.$?.["android:name"] || p
+    const existing = manifest.manifest["uses-permission"].map(
+      (p) => p.$?.["android:name"] || p,
     );
-    for (const perm of permissions) {
+    for (const perm of PERMISSIONS) {
       if (!existing.includes(perm)) {
-        manifest.manifest[usrPerm].push({
+        manifest.manifest["uses-permission"].push({
           $: { "android:name": perm },
         });
       }
-    }
-
-    if (!existing.includes("android.permission.NEARBY_WIFI_DEVICES")) {
-      manifest.manifest[usrPerm].push({
-        $: { "android:name": "android.permission.NEARBY_WIFI_DEVICES" },
-      });
     }
 
     return cfg;
   });
 };
 
-const withNearbyConnectionsNative = (config) => {
-  return withDangerousMod(config, [
-    "android",
-    async (config) => {
-      const pluginDir = path.dirname(__filename);
-      const srcKotlin = path.join(pluginDir, "native", "NearbyConnectionsModule.kt");
-      const srcConfig = path.join(pluginDir, "native", "expo-module.config.json");
-
-      const projectRoot = config.modRequest?.projectRoot || path.resolve(pluginDir, "..");
-      const destDir = path.join(projectRoot, "android", "app", "src", "main", "java", "com", "chattingapplication", "mobile", "bluetooth");
-      fs.mkdirSync(destDir, { recursive: true });
-
-      fs.copyFileSync(srcKotlin, path.join(destDir, "NearbyConnectionsModule.kt"));
-      fs.copyFileSync(srcConfig, path.join(destDir, "expo-module.config.json"));
-
-      return config;
-    },
-  ]);
-};
-
 const withNearbyConnections = createRunOncePlugin(
-  (config) => {
-    config = withNearbyConnectionsNative(config);
-    config = withNearbyConnectionsGradle(config);
-    config = withNearbyConnectionsManifest(config);
-    return config;
-  },
+  (config) => withNearbyConnectionsManifest(config),
   "nearby-connections",
   "1.0.0"
 );
